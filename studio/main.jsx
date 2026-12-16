@@ -66,7 +66,8 @@ const h = document.createElement('style')
 h.textContent = publicStyle + css + tourCss + panelCss + arrangeCss
 document.head.append(h)
 function Studio({ initial, history, fresh }) {
-  const [welcome, greet] = useState(fresh),
+  const [welcome, greet] = useState(demo && location.hash !== '#editor'),
+    [hasDraft, rememberDraft] = useState(!fresh || !welcome),
     [step, guide] = useState(0)
   const originalHeading = 'A garden for everyone.'
   const [site, setSite] = useState(initial),
@@ -121,9 +122,9 @@ function Studio({ initial, history, fresh }) {
         .catch(() => {})
   }, [])
   useEffect(() => {
+    if (!hasDraft) return
     const n = ++auto.current
     stored('Saving…')
-    if (welcome) return
     local('project', site)
       .then(() => {
         if (auto.current === n) stored('Saved locally')
@@ -131,7 +132,7 @@ function Studio({ initial, history, fresh }) {
       .catch(() => {
         if (auto.current === n) stored('Save failed · export a copy')
       })
-  }, [site, welcome])
+  }, [site, hasDraft])
   useEffect(() => {
     document.title = welcome ? 'Foldmark · Try the website editor' : site.name + ' · Foldmark'
   }, [site.name, welcome])
@@ -458,9 +459,39 @@ function Studio({ initial, history, fresh }) {
     else show({ id: 'pages' })
     notify('Changes applied to your draft. Undo anytime.')
   }
-  function startTour() {
-    if (!welcome) replace(sample())
+  function openEditor() {
+    if (location.hash !== '#editor') window.history.pushState(null, '', '#editor')
+    rememberDraft(true)
     greet(false)
+  }
+  function showLanding() {
+    reset()
+    close()
+    guide(0)
+    view(false)
+    onDate('')
+    write('')
+    team('')
+    enable(false)
+    msg('')
+    greet(true)
+  }
+  function backHome() {
+    window.history.pushState(null, '', location.pathname + location.search)
+    showLanding()
+  }
+  useEffect(() => {
+    if (!demo) return
+    function navigate() {
+      if (location.hash === '#editor') openEditor()
+      else showLanding()
+    }
+    window.addEventListener('popstate', navigate)
+    return () => window.removeEventListener('popstate', navigate)
+  }, [])
+  function startTour() {
+    if (hasDraft) replace(sample())
+    if (welcome) openEditor()
     guide(1)
   }
   function openGuide() {
@@ -626,10 +657,15 @@ function Studio({ initial, history, fresh }) {
   if (welcome)
     return (
       <Welcome
-        start={startTour}
-        skip={() => greet(false)}
+        project={hasDraft ? site.name || 'Untitled' : ''}
+        start={() => {
+          if (!hasDraft) return startTour()
+          openEditor()
+          openGuide()
+        }}
+        skip={openEditor}
         bring={() => {
-          greet(false)
+          openEditor()
           dialog('import')
         }}
       />
@@ -654,16 +690,18 @@ function Studio({ initial, history, fresh }) {
             />
           )}
           <button
-            className="mark"
-            disabled={locked}
-            onClick={() => dialog('project')}
-            aria-label="Project menu"
+            className={demo ? 'mark toLanding' : 'mark'}
+            disabled={!demo && locked}
+            onClick={demo ? backHome : () => dialog('project')}
+            aria-label={demo ? 'Back to Foldmark home' : 'Project menu'}
+            title={demo ? 'Back to Foldmark home' : 'Project menu'}
           >
             <Logo />
             <b>Foldmark</b>
+            {demo && <span><I n="back" size={15} /> Home</span>}
           </button>
           <span className="slash">/</span>
-          <button className="projectName" disabled={locked} onClick={() => dialog('project')}>
+          <button className="projectName" aria-label={demo ? 'Project menu' : undefined} disabled={locked} onClick={() => dialog('project')}>
             <span>{site.name}</span>
             <I n="down" size={13} />
           </button>
@@ -1091,9 +1129,14 @@ function Studio({ initial, history, fresh }) {
             </p>
           </div>
           {demo && (
-            <Btn className="full" i="builder" onClick={openGuide}>
-              Guided tour
-            </Btn>
+            <>
+              <Btn className="full" i="back" onClick={backHome}>
+                Back to Foldmark home
+              </Btn>
+              <Btn className="full" i="builder" onClick={openGuide}>
+                Guided tour
+              </Btn>
+            </>
           )}
           <Btn className="full" i="plus" onClick={() => dialog('new')}>
             New site

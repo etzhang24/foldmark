@@ -374,3 +374,48 @@
     margin-bottom: 13px;
   }
 }
+
+.welcomeNote {
+  overflow-wrap: anywhere;
+}
+.bar .toLanding > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  color: #254eea;
+  background: #eff3ff;
+  border-radius: 6px;
+}
+.bar .toLanding:hover > span,
+.bar .toLanding:focus-visible > span {
+  background: #dfe7ff;
+}
+@media (max-width: 1160px) {
+  .bar .toLanding > b {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (max-width: 870px) {
+  .bar .toLanding ~ .projectName {
+    display: flex;
+    max-width: 136px;
+  }
+}
+@media (max-width: 760px) {
+  .bar .toLanding > svg {
+    display: none;
+  }
+  .bar .toLanding > span {
+    min-height: 34px;
+    margin: 0;
+    padding: 6px;
+  }
+  .bar .toLanding > span svg {
+    width: 16px;
+  }
+}

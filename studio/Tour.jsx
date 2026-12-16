@@ -2,7 +2,7 @@ import React from 'react'
 import { Logo, Btn, I } from './ui.jsx'
 import garden from './park.svg'
 
-export function Welcome({ start, skip, bring }) {
+export function Welcome({ start, skip, bring, project }) {
   return (
     <div className="welcome">
       <div className="welcomeBody">
@@ -30,15 +30,15 @@ export function Welcome({ start, skip, bring }) {
               search to help neighbors find a program.
             </p>
             <div className="startRow">
-              <Btn className="primary" onClick={start}>
-                Start guided tour <I n="arrow" size={18} />
+              <Btn className="primary" onClick={project ? skip : start}>
+                {project ? 'Resume editing' : 'Start guided tour'} <I n="arrow" size={18} />
               </Btn>
-              <Btn className="border" onClick={skip}>
-                Open editor
+              <Btn className="border" onClick={project ? start : skip}>
+                {project ? 'Start guided tour' : 'Open editor'}
               </Btn>
             </div>
             <div className="welcomeNote">
-              No sign-in. Your edits stay in this browser. Nothing goes live.
+              {project ? <>Current draft · <b>{project}</b></> : 'No sign-in. Your edits stay in this browser. Nothing goes live.'}
             </div>
           </section>
           <figure aria-hidden="true">
