@@ -82,8 +82,18 @@ export function audit(site, today = localDay()) {
   const issues = []
   const error = (message, context) => issues.push({ level: 'error', message, ...context })
   const warn = (message, context) => issues.push({ level: 'warning', message, ...context })
-  if (!schema.safeParse(site).success) {
-    error('The project has missing or unsupported fields. Open a valid Foldmark project.')
+  const checked = schema.safeParse(site)
+  if (!checked.success) {
+    const issue = checked.error.issues[0]
+    const [pages, page, sections, , field] = issue.path
+    if (pages === 'pages' && sections === 'sections' && ['boxes', 'frames'].includes(field)) {
+      error(
+        issue.code === 'custom' && field === 'boxes'
+          ? issue.message
+          : 'Check the size, position and formatting of the elements on this page.',
+        { pageId: site.pages[page].id },
+      )
+    } else error('The project has missing or unsupported fields. Open a valid Foldmark project.')
     return issues
   }
   const duplicateIds = (items, label, context) => {
@@ -132,6 +142,17 @@ export function audit(site, today = localDay()) {
       } else if (section.type === 'collection') error(`Choose a collection for ${where}.`, ctx)
       if (section.image && !safeImage(section.image))
         error(`Replace the unsupported image in ${where}.`, ctx)
+      for (const box of section.boxes || []) {
+        if ((box.type === 'button' || box.action) && !actions.has(box.action))
+          error(`Connect the button in ${where} to a working action.`, ctx)
+        if (box.image && !safeImage(box.image))
+          error(`Replace the unsupported image in ${where}.`, ctx)
+        if (section.hidden || section.frames?.[box.id]?.hidden) continue
+        if (box.type === 'image') {
+          if (!box.image) warn(`Choose a photo for the empty image box in ${where}.`, ctx)
+          else if (!box.alt?.trim()) warn(`Describe the added image in ${where}.`, ctx)
+        }
+      }
       if (
         badDate(section.start) ||
         badDate(section.end) ||

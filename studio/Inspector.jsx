@@ -7,6 +7,7 @@ import { find, uses, formats, firstText, archived, reorder, expired } from './da
 export function Inspector({ ctx }) {
   const { site, page, nav, show, change, go, notify, day, confirm, select } = ctx
   const [fieldName, setName] = useState(''),
+    [pendingPath, setPath] = useState(null),
     [kind, setKind] = useState('text')
   const pg = (d) => find(d.pages, page.id),
     section = (d) => find(pg(d).sections, nav.sid),
@@ -25,6 +26,40 @@ export function Inspector({ ctx }) {
       },
       nav.id + nav.sid + nav.iid + prop,
     )
+  }
+  function commitPath(e) {
+    const next = e.currentTarget.value.trim().normalize('NFC')
+    const previous = page.path
+    setPath(null)
+    if (next === previous) return
+    const canonical = (path) => path.replace(/\/$/, '').toLowerCase()
+    if (
+      !next.startsWith('/') ||
+      /[?#]/.test(next) ||
+      !safeLink(next, { pages: [{ path: next }] }) ||
+      site.pages.some((p) => p.id !== page.id && canonical(p.path) === canonical(next))
+    ) {
+      notify('Address unchanged. Use a unique address like /our-work.')
+      return
+    }
+    change((d) => {
+      pg(d).path = next
+      if (!previous.startsWith('/') || previous === '/' || !safeLink(previous, site)) return
+      if (site.pages.some((p) => p.id !== page.id && p.path === previous)) return
+      const relink = (url) => {
+        const path = url.split(/[?#]/)[0]
+        return path.replace(/\/$/, '') === previous.replace(/\/$/, '')
+          ? next + url.slice(path.length)
+          : url
+      }
+      for (const a of d.actions) a.url = relink(a.url)
+      for (const r of d.redirects) r.to = relink(r.to)
+      for (const c of d.collections) {
+        for (const f of c.fields.filter((f) => f.type === 'link')) {
+          for (const { values } of c.items) if (values[f.id]) values[f.id] = relink(values[f.id])
+        }
+      }
+    })
   }
   const prop = (fn, k, label, type = 'text', options) => (
     <Field
@@ -590,13 +625,16 @@ export function Inspector({ ctx }) {
         {page !== site.pages[0] && (
           <Field
             label="Page address"
-            value={page.path}
-            set={(v) =>
-              change((d) => {
-                pg(d).path = v
-                for (let a of d.actions) if (a.url === page.path) a.url = v
-              }, 'pageurl')
-            }
+            value={pendingPath ?? page.path}
+            set={setPath}
+            onBlur={commitPath}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                setPath(null)
+              }
+            }}
           />
         )}
         {prop(pg, 'description', 'Search description', 'area')}

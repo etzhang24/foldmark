@@ -1,10 +1,30 @@
 import React, { useState } from 'react'
 import { Btn, Field, I, Modal } from './ui.jsx'
-import { find, saveFile, pathName } from './data.js'
-import { safeLink, live, audit, bundle, verifyFiles, releaseId } from './release.js'
+import { saveFile, pathName } from './data.js'
+import { live, audit, bundle, verifyFiles, releaseId } from './release.js'
 import { htmlForPage } from './Public.jsx'
 import { importFiles, importSource, importUrl } from './import.js'
 import { blank, uid, block } from './model.js'
+
+// Use the same HTML reader as a visitor would use for their own page.
+const samplePage = `<!doctype html>
+<html lang="en"><head>
+  <title>Orchard House</title>
+  <meta name="description" content="Free orchard workshops and community harvests for neighbors of all ages.">
+  <meta name="theme-color" content="#842c4d">
+</head><body><main>
+  <h1>Orchard House</h1>
+  <p>Our neighbors turned a vacant lot into a small orchard. Come pick a pear or learn to care for a tree.</p>
+  <section>
+    <h2>Programs</h2>
+    <article><h3>Saturday tree school</h3><p>Join us at the tool shed at 10 am. We supply gloves and tools.</p></article>
+    <article><h3>Harvest crew</h3><p>Pick fruit with a neighbor and pack a box for the local food pantry.</p></article>
+  </section>
+</main></body></html>`
+
+function count(n, word) {
+  return n + ' ' + word + (n === 1 ? '' : 's')
+}
 
 export function Imports({ close, replace, api, status }) {
   const [value, set] = useState(''),
@@ -33,8 +53,8 @@ export function Imports({ close, replace, api, status }) {
           <div className="summary">
             <b>{site.name}</b>
             <p>
-              {site.pages.length} pages · {site.collections.length} collections ·{' '}
-              {site.actions.length} buttons
+              {count(site.pages.length, 'page')} · {count(site.collections.length, 'list')} ·{' '}
+              {count(site.actions.length, 'button')}
             </p>
           </div>
           {site.notes.slice(0, 4).map((x, i) => (
@@ -63,11 +83,19 @@ export function Imports({ close, replace, api, status }) {
             Review photos and reconnect forms before launch.
           </p>
           <fieldset disabled={busy}>
+            <Btn
+              className="border full"
+              i="file"
+              onClick={() => read(() => importSource(samplePage))}
+            >
+              Try a sample import
+            </Btn>
             <label className="drop">
               <I n="upload" size={24} />
               <b>Choose files</b>
               <span>
-                Foldmark or Site Move Kit JSON, WordPress XML, or HTML pages with local images
+                An editable Foldmark copy, project JSON, WordPress XML, or HTML pages with local
+                images
               </span>
               <input
                 aria-label="Import files"
@@ -178,19 +206,34 @@ export function NewPage({ ctx, close, newSite }) {
 }
 
 export function Review({ ctx, close }) {
-  const { site, go, show, change, checkpoint, notify } = ctx
+  const { site, go, show, change, checkpoint, notify, demo } = ctx
   const [url, set] = useState(''),
     [results, update] = useState([]),
     [busy, wait] = useState(false),
-    [error, report] = useState('')
+    [error, report] = useState(''),
+    [editorCopy, setEditorCopy] = useState(null),
+    [siteCopy, setSiteCopy] = useState(null)
   const issues = audit(site),
     errors = issues.filter((x) => x.level === 'error').length
+  function downloadEditor() {
+    report('')
+    try {
+      ctx.handoff()
+      setEditorCopy(site)
+    } catch {
+      report(
+        'Could not prepare the editor copy. Save a project file from the Foldmark menu instead.',
+      )
+    }
+  }
   function build() {
+    report('')
     try {
       const zip = bundle(site, htmlForPage)
       saveFile((pathName(site.name).slice(1) || 'site') + '.zip', zip, 'application/zip')
       checkpoint('Exported ' + releaseId(site))
-      notify('Site ZIP prepared. Upload it to your host, then verify the live site.')
+      if (demo) setSiteCopy(site)
+      else notify('Site ZIP prepared. Upload it to your host, then verify the live site.')
     } catch (e) {
       report(e.message)
     }
@@ -208,15 +251,42 @@ export function Review({ ctx, close }) {
     }
   }
   return (
-    <Modal title="Review site" close={close}>
+    <Modal
+      title={ctx.guided ? '4 of 4 · Review and save' : demo ? 'Review and save' : 'Review site'}
+      close={close}
+    >
       <div className="summary">
-        <b>{errors ? errors + ' things to fix' : site.name}</b>
+        <b>{site.name}</b>
         <p>
-          {site.pages.length} pages · {site.redirects.length} redirects · Revision {releaseId(site)}
+          {count(site.pages.length, 'page')} ·{' '}
+          {demo
+            ? 'Nothing has been published.'
+            : count(site.redirects.length, 'redirect') + ' · Revision ' + releaseId(site)}
         </p>
+        {demo && !issues.length && <p>Site checks passed.</p>}
+        {errors > 0 && <p>Fix {count(errors, 'issue')} before downloading the site ZIP.</p>}
       </div>
-      {issues.length === 0 && (
+      {!demo && issues.length === 0 && (
         <p>Local checks passed. Test outside services before switching your domain.</p>
+      )}
+      {demo && (
+        <>
+          <p>
+            Download an editable copy to open in any browser. It includes notes and hidden sections,
+            so only share it with your team.
+          </p>
+          <Btn i="download" className="primary full" onClick={downloadEditor}>
+            Download editable copy
+          </Btn>
+          {editorCopy === site && (
+            <div className="summary" role="status">
+              <b>
+                <I n="check" /> Your editor copy is ready.
+              </b>
+              <p>You can reopen Foldmark-editor.html here with Import site → Choose files.</p>
+            </div>
+          )}
+        </>
       )}
       {issues.map((x, i) => (
         <div key={i} className={'issue ' + x.level}>
@@ -239,6 +309,33 @@ export function Review({ ctx, close }) {
           )}
         </div>
       ))}
+      {demo && (
+        <>
+          <p>
+            Need files for your website host? The ZIP includes scheduled and expired content. Keep
+            private information out.
+          </p>
+          <Btn i="download" className="border full" disabled={errors > 0} onClick={build}>
+            Download site
+          </Btn>
+          {siteCopy === site && (
+            <div className="summary" role="status">
+              <b>
+                <I n="check" /> Your site ZIP is ready.
+              </b>
+              <p>Keep the ZIP for your website host. Use the editable copy to make changes.</p>
+            </div>
+          )}
+          <div className="row end">
+            <Btn
+              className={editorCopy === site || siteCopy === site ? 'primary' : 'border'}
+              onClick={() => ctx.finish()}
+            >
+              Finish
+            </Btn>
+          </div>
+        </>
+      )}
       {!!site.notes.length && (
         <details>
           <summary>Project notes ({site.notes.length})</summary>
@@ -282,18 +379,21 @@ export function Review({ ctx, close }) {
           Add redirect
         </Btn>
       </details>
-      <p>
-        Upload the unzipped site to the root of your host. Scheduled and expired content stays in
-        public HTML. Keep private information out.
-      </p>
-      <Btn i="download" className="primary full" disabled={errors > 0} onClick={build}>
-        Download site
-      </Btn>
+      {!demo && (
+        <>
+          <p>
+            Upload the unzipped site to the root of your host. Scheduled and expired content stays
+            in public HTML. Keep private information out.
+          </p>
+          <Btn i="download" className="primary full" disabled={errors > 0} onClick={build}>
+            Download site
+          </Btn>
+        </>
+      )}
       <details>
         <summary>Verify published pages</summary>
         <p>
-          Compare the revision on each page with this draft. An exact match confirms the release,
-          not whether a donation or form went through.
+          Compare the revision on each page with this draft. Test donations and forms separately.
         </p>
         <Field label="Public site" value={url} set={set} placeholder="https://…" />
         <Btn

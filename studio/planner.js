@@ -18,6 +18,10 @@ Allowed operations (brackets here mean an optional property):
 {"op":"show","collection":"Programs"} (add a view of an existing collection)
 {"op":"banner","text":"Registration is open",["start":"YYYY-MM-DD"],["end":"YYYY-MM-DD"],["page":"Home"]}
 {"op":"insert","type":"text","title":"Where to find us",["body":"..."],["page":"Home"]}
+{"op":"edit",["element":"selected"],["text":"New headline"],["frame":{"bold":true}],["resize":"larger"],["placement":"right"],["section":"…"],["page":"…"]}
+{"op":"box","type":"text","text":"Open on Saturdays",["frame":{"align":"center"}],["section":"…"],["page":"…"]}
+{"op":"box","type":"button","text":"Learn more","url":"/programs",["section":"…"],["page":"…"]} (use an existing page path or a supplied HTTPS URL)
+{"op":"box","type":"button","action":"Donate",["section":"…"],["page":"…"]} (add an existing button in another position)
 {"op":"duplicate",["section":"Programs"],["page":"Home"]}
 {"op":"move",["section":"Events"],"where":"before",["target":"Programs"],["page":"Home"]}
 {"op":"link","label":"Sign up","url":"https://…",["section":"…"],["page":"…"]} (attach a user-supplied link to a section without a button)
@@ -25,6 +29,9 @@ Allowed operations (brackets here mean an optional property):
 {"op":"schedule",["section":"…"],["page":"…"],["start":"YYYY-MM-DD"],["end":"YYYY-MM-DD"]} (change either or both dates on one section)
 Types for field and collection fields: image, text, link, date. Types for insert: hero, text, photo, links, faq.
 Move where: before or after (supply target), up, down, first, last.
+Use edit for an individual element and move for a whole section. Element is selected (the selectedElement in context), title, body, image, action or a text box, image or button ID. Use currentText only as source material if asked to rewrite it. Use text to replace copy or a button label. Do not invent a rewrite without source text.
+Creating a box selects it. A new text box needs text. A new button needs either a shared action or both text and url. A box may have a frame. If no section or element is selected, use the first section for new boxes. Do not add boxes or position elements inside FAQ sections.
+For relative size or placement use resize (larger, smaller) or placement (left, center, right). Frame is a partial set of changes. Only include requested properties. x is left position 0–96, y is top position 0–200 and w is width 4–100, all measured in percent of section width. Keep x+w within 100. Optional layer is a whole number 0–100. For text, size is a multiplier 0.5–3, font is serif or sans, color is #RRGGBB, align is left, center or right, bold and italic are booleans. For images use only position, width, layer, resize, radius (0–100), fit (cover or contain) and ratio (0.15–6).
 If unsupported, ambiguous, requiring private data, or missing required details, return {"ops":[]}. Never issue unrelated operations.`
 
 const line = z
@@ -42,8 +49,27 @@ const prose = z
 const spec = { label: line, type: z.enum(['image', 'text', 'date', 'link']) }
 const optionalPage = { page: line.optional() }
 const at = { ...optionalPage, section: line.optional() }
+const alignment = z.enum(['left', 'center', 'right'])
+const frame = z.strictObject({
+  x: z.number().min(0).max(96).optional(),
+  y: z.number().min(0).max(200).optional(),
+  w: z.number().min(4).max(100).optional(),
+  size: z.number().min(0.5).max(3).optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  align: alignment.optional(),
+  font: z.enum(['sans', 'serif']).optional(),
+  radius: z.number().min(0).max(100).optional(),
+  fit: z.enum(['cover', 'contain']).optional(),
+  ratio: z.number().min(0.15).max(6).optional(),
+  bold: z.boolean().optional(),
+  italic: z.boolean().optional(),
+  layer: z.number().int().min(0).max(100).optional(),
+})
 const tool = (op, fields) => z.strictObject({ op: z.literal(op), ...fields })
-const tools = z
+export const tools = z
   .array(
     z.discriminatedUnion('op', [
       tool('page', { name: line }),
@@ -63,6 +89,27 @@ const tools = z
         type: z.enum(['hero', 'text', 'photo', 'links', 'faq']),
         title: line,
         body: prose.optional(),
+      }),
+      tool('edit', {
+        ...at,
+        element: line.optional(),
+        text: prose.optional(),
+        frame: frame.optional(),
+        resize: z.enum(['larger', 'smaller']).optional(),
+        placement: alignment.optional(),
+      }),
+      tool('box', {
+        ...at,
+        type: z.enum(['text', 'button']),
+        text: prose.optional(),
+        url: z
+          .string()
+          .trim()
+          .max(2048)
+          .regex(/^(?:https:\/\/|\/)[^\s<>]*$/i)
+          .optional(),
+        action: line.optional(),
+        frame: frame.optional(),
       }),
       tool('duplicate', at),
       tool('move', {
@@ -156,8 +203,117 @@ function makePage(name, site) {
 
 const fieldOf = ({ label, type }) => ({ id: uid(), label, type })
 
+function destination(site, value) {
+  if (value.startsWith('/')) {
+    if (/^\/(?!\/)[^\\?#\s]*$/.test(value) && site.pages.some((p) => p.path === value)) return value
+    fail('Choose an existing page address like /programs or provide a complete HTTPS link.')
+  }
+  const url = URL.canParse(value) && new URL(value)
+  if (!url || url.protocol !== 'https:' || url.username || url.password || value.includes('\\'))
+    fail('Use a complete HTTPS address without account details.')
+  return url.href
+}
+
+function addBox(site, section, op) {
+  if (section.type === 'faq') fail('Choose a section outside the FAQ for this new element.')
+  const box = { id: uid(), type: op.type, text: op.text || '', image: '', alt: '', action: '' }
+  if (op.type === 'text') {
+    if (!op.text || op.url || op.action) fail('Give the text box some text without a link.')
+  } else {
+    let button
+    if (op.action) {
+      button = find(site.actions, op.action, 'button', (a) => [a.label])
+      if (op.url || (op.text && op.text !== button.label))
+        fail('Reuse an existing button as it is, or give a new button its own label and link.')
+    } else {
+      if (!op.text || !line.safeParse(op.text).success || !op.url)
+        fail('Give the button a short label and a website address.')
+      button = newAction(op.text, destination(site, op.url))
+      site.actions.push(button)
+    }
+    box.action = button.id
+    box.text = button.label
+  }
+  ;(section.boxes ??= []).push(box)
+  return box
+}
+
+function changeLabel(site, owner, text) {
+  const id = owner.action
+  const action = site.actions.find((a) => a.id === id)
+  if (!action || !line.safeParse(text).success) fail('Choose a linked button and a short label.')
+  const shared =
+    id === site.navAction ||
+    site.collections.some((c) => c.items.some((i) => i.action === id)) ||
+    site.pages.some((p) =>
+      p.sections.some(
+        (s) =>
+          (s !== owner && s.action === id) || s.boxes?.some((b) => b !== owner && b.action === id),
+      ),
+    )
+  // A copy edit to one selected button must never relabel a donation link across the site.
+  if (shared) {
+    owner.action = uid()
+    site.actions.push({ ...action, id: owner.action, label: text })
+  } else action.label = text
+  if (owner.type === 'button') owner.text = text
+}
+
+function cardField(site, section, key) {
+  if (!section?.collection || typeof key !== 'string' || !key.startsWith('item_')) return
+  const collection = site.collections.find((c) => c.id === section.collection)
+  if (!collection) return
+  // Imported IDs may contain underscores. Check both IDs before assigning a record.
+  let match
+  for (const item of collection.items) {
+    const prefix = 'item_' + item.id + '_'
+    if (!key.startsWith(prefix)) continue
+    const field = collection.fields.find((f) => f.id === key.slice(prefix.length))
+    if (!field) continue
+    if (match) fail('More than one entry matches this selection. Choose another field.')
+    match = { item, field, collection }
+  }
+  return match
+}
+
+function setFrame(section, key, type, op) {
+  const patch = { ...op.frame }
+  const prior = section.frames?.[key] || {}
+  const image = type === 'image'
+  if (
+    image &&
+    Object.keys(patch).some((k) => !['x', 'y', 'w', 'layer', 'radius', 'fit', 'ratio'].includes(k))
+  )
+    fail('You can move or resize a photo. Select some text to change its formatting.')
+  if (!image && (patch.fit || patch.ratio)) fail('Select an image to change how the photo fits.')
+  if (op.resize) {
+    const prop = image ? 'w' : 'size'
+    if (patch[prop] !== undefined) fail('Specify one size change for this element.')
+    const scale = op.resize === 'larger' ? 1.2 : 1 / 1.2
+    const value = (prior[prop] ?? (image ? 44 : 1)) * scale
+    patch[prop] = Math.max(image ? 4 : 0.5, Math.min(image ? 100 : 3, +value.toFixed(2)))
+  }
+  const width = patch.w ?? prior.w
+  if (op.placement) {
+    if (patch.x !== undefined) fail('Choose one horizontal position for this element.')
+    const room = 100 - (width ?? (type === 'button' ? 26 : 44))
+    patch.x = { left: 0, center: room / 2, right: room }[op.placement]
+  }
+  if (section.type === 'faq' && ['x', 'y', 'w', 'layer'].some((k) => patch[k] !== undefined))
+    fail('Choose a section outside the FAQ to position elements freely.')
+  if (width !== undefined && (patch.x ?? prior.x ?? 0) + width > 100.0001) {
+    if (patch.x !== undefined)
+      fail('Keep the element inside the section or choose a smaller width.')
+    patch.x = 100 - width
+  }
+  if (!Object.keys(patch).length) return false
+  section.frames ??= {}
+  section.frames[key] = { ...prior, ...patch }
+  return true
+}
+
 // All operations run on a parsed copy. Any failure discards the entire proposal.
-export function execute(site, pageId, sectionId, ops) {
+export function execute(site, pageId, sectionId, ops, selectedElement = '') {
   const parsed = tools.safeParse(ops)
   if (!parsed.success)
     fail(
@@ -167,6 +323,8 @@ export function execute(site, pageId, sectionId, ops) {
   const steps = []
   let page = draft.pages.find((p) => p.id === pageId) || draft.pages[0]
   let current = page.sections.find((s) => s.id === sectionId)
+  let elementId = selectedElement
+  let selectedIn = current
   const selectPage = (p) => {
     if (p.id !== page.id) current = undefined
     page = p
@@ -192,6 +350,79 @@ export function execute(site, pageId, sectionId, ops) {
   for (const op of parsed.data) {
     if (op.page) selectPage(find(draft.pages, op.page, 'page'))
     switch (op.op) {
+      case 'box': {
+        if (op.section) current = matchSection(op.section)
+        if (!current) current = page.sections[0]
+        if (!current) add(block('text'))
+        const box = addBox(draft, current, op)
+        setFrame(current, box.id, box.type, op)
+        selectedIn = current
+        elementId = box.id
+        const label = box.type === 'text' ? 'text box' : 'button'
+        const link = op.url ? ' linking to ' + op.url : ''
+        steps.push('Add a ' + label + ' on ' + page.name + link + '.')
+        break
+      }
+      case 'edit': {
+        current = matchSection(op.section)
+        const key =
+          op.element && op.element !== 'selected' ? op.element : current === selectedIn && elementId
+        if (!key || typeof key !== 'string')
+          fail('Select a headline, text box, button or image on the page first.')
+        const box = current.boxes?.find((b) => b.id === key)
+        const card = cardField(draft, current, key)
+        if (card && !['image', 'text'].includes(card.field.type))
+          fail('Use the entry editor for dates and links.')
+        if (!card && !box && !['title', 'body', 'image', 'action'].includes(key))
+          fail('That element is missing. Select it on the page and try again.')
+        const type = card?.field.type || box?.type || (key === 'action' ? 'button' : key)
+        if (!card && !box && !current[key] && !(op.text && ['title', 'body'].includes(key)))
+          fail('That section doesn’t have this element yet. Add it first.')
+        if (op.text) {
+          if (type === 'image') fail('Choose text or a button to change those words.')
+          if (type === 'button') changeLabel(draft, box || current, op.text)
+          else if (card) card.item.values[card.field.id] = op.text
+          else if (box) box.text = op.text
+          else current[key] = op.text
+        }
+        const styled = setFrame(current, key, type, op)
+        if (!op.text && !styled)
+          fail('Describe the text, size, position or style you want to change.')
+        selectedIn = current
+        elementId = key
+        const name =
+          card?.field.label ||
+          { title: 'heading', body: 'paragraph', text: 'text box' }[type] ||
+          type
+        const shared =
+          card && op.text
+            ? ' This changes the record everywhere ' + card.collection.name + ' appears.'
+            : ''
+        const label = 'the ' + name + ' on ' + page.name
+        if (op.text)
+          steps.push(
+            'Change ' +
+              label +
+              ' to “' +
+              op.text.slice(0, 100) +
+              (op.text.length > 100 ? '…' : '') +
+              '”.' +
+              shared,
+          )
+        if (op.resize) steps.push('Make ' + label + ' ' + op.resize + '.')
+        if (op.placement) steps.push('Move ' + label + ' to the ' + op.placement + '.')
+        if (op.frame && Object.keys(op.frame).length) {
+          const changes = Object.entries(op.frame).map(([k, v]) => {
+            if (typeof v === 'boolean') return (v ? 'apply ' : 'remove ') + k
+            if (k === 'align') return 'align ' + v
+            if (k === 'size') return 'set size to ' + Math.round(v * 100) + '%'
+            const field = { x: 'horizontal position', y: 'vertical position', w: 'width' }[k]
+            return 'set ' + (field || k) + ' to ' + v + (field ? '%' : '')
+          })
+          steps.push('For ' + label + ', ' + changes.join(', ') + '.')
+        }
+        break
+      }
       case 'search':
       case 'field':
       case 'archive': {
@@ -326,7 +557,7 @@ export function execute(site, pageId, sectionId, ops) {
         break
       case 'duplicate': {
         current = matchSection(op.section)
-        add({ ...current, id: uid() })
+        add({ ...structuredClone(current), id: uid() })
         steps.push(
           'Copy “' +
             (current.title || current.type) +
@@ -399,16 +630,7 @@ export function execute(site, pageId, sectionId, ops) {
           )
           break
         }
-        const url = URL.canParse(op.url) && new URL(op.url)
-        if (
-          !url ||
-          url.protocol !== 'https:' ||
-          url.username ||
-          url.password ||
-          op.url.includes('\\')
-        )
-          fail('Use a complete HTTPS address without account details.')
-        const action = newAction(op.label, url.href)
+        const action = newAction(op.label, destination(draft, op.url))
         draft.actions.push(action)
         current.action = action.id
         steps.push(
@@ -422,7 +644,13 @@ export function execute(site, pageId, sectionId, ops) {
       }
     }
   }
-  return { site: draft, steps, pageId: page.id, sectionId: current?.id || '' }
+  return {
+    site: draft,
+    steps,
+    pageId: page.id,
+    sectionId: current?.id || '',
+    elementId: current && current === selectedIn ? elementId : '',
+  }
 }
 
 const clean = (s) =>
@@ -493,12 +721,123 @@ function announcement(input) {
   return op
 }
 
-function parseCommand(command) {
-  const s = command
+const literal = (s) =>
+  s
     .trim()
-    .replace(/[.?]$/, '')
+    .replace(/^["“'‘]|["”'’]$/g, '')
+    .trim()
+const colors = {
+  black: '#191919',
+  white: '#ffffff',
+  blue: '#254eea',
+  green: '#164e3c',
+  navy: '#142849',
+  red: '#b92933',
+  purple: '#663399',
+  orange: '#c94e11',
+}
+function visualTarget(name, selectedType) {
+  const target = norm(name).replace(/^the /, '')
+  const noun = target.replace(/^(?:this|selected|current) /, '')
+  if (/^(?:heading|headline|title|hero title|hero headline)$/.test(noun)) return 'title'
+  if (/^(?:photo|picture|image|illustration|hero image)$/.test(noun))
+    return selectedType === 'image' && noun !== 'hero image' ? 'selected' : 'image'
+  if (/^(?:button|button label)$/.test(noun))
+    return selectedType === 'button' ? 'selected' : 'action'
+  if (noun === 'text' && (target !== noun || selectedType === 'text')) return 'selected'
+  if (/^(?:paragraph|body|body text|description|subheading|text)$/.test(noun)) return 'body'
+  if (/^(?:this|selected|current|it|box|text box|element)$/.test(noun)) return 'selected'
+}
+function visualCommand(input, selectedType) {
+  let m
+  const s = input.replace(/[.?]$/, '')
+  if (
+    (m = input.match(
+      /^(?:add|insert|put|create) (?:(?:a|another|new) )?(?:new )?text ?box(?: (?:saying|reading|with the text|that (?:says|reads)|called|with)|:)?(?: (.+))?$/i,
+    ))
+  )
+    return { op: 'box', type: 'text', text: literal(m[1] || 'Type your text here.') }
+  if (
+    (m = s.match(
+      /^(?:add|insert|create) (?:(?:a|another|new) )?(?:new )?button (?:called|named|labeled|labelled|saying|that says|with the text) (.+?) (?:to|for|at|linking to|linked to|that links to) (\S+)$/i,
+    ))
+  )
+    return { op: 'box', type: 'button', text: literal(m[1]), url: m[2] }
+  if (
+    (m = s.match(
+      /^(?:add|insert|create) (?:(?:a|another|new) )?(?:new )?(.+?) button (?:to|for|at|linking to|linked to) (\/\S*)$/i,
+    ))
+  )
+    return { op: 'box', type: 'button', text: literal(m[1]), url: m[2] }
+  if (
+    (m = s.match(
+      /^(?:add|insert|create) (?:another|a new) (.+?) button (?:to|for|at|linking to|linked to) (https:\/\/\S+)$/i,
+    ))
+  )
+    return { op: 'box', type: 'button', text: literal(m[1]), url: m[2] }
+  if ((m = s.match(/^(?:add|insert|create) (?:a |the |another )?(.+?) button$/i)))
+    return { op: 'box', type: 'button', action: literal(m[1]) }
+  const edit = (subject, props) => {
+    const element = visualTarget(subject, selectedType)
+    if (element) return { op: 'edit', element, ...props }
+  }
+  if ((m = s.match(/^(?:change|set) (.+?)(?:'s)? (?:text )?colou?r to (#[0-9a-f]{6}|[a-z]+)$/i))) {
+    const shade = m[2].toLowerCase()
+    const color = shade.startsWith('#') ? shade : Object.hasOwn(colors, shade) && colors[shade]
+    if (color) return edit(m[1], { frame: { color } })
+  }
+  if (
+    (m = input.match(
+      /^(?:change|set|rename|update|replace) (.+?) (?:to(?: say| read)?|with|as) (.+)$/i,
+    ))
+  )
+    return edit(m[1], { text: literal(m[2]) })
+  if (
+    (m = s.match(
+      /^(?:move|put|place) (.+?) (?:to )?(?:the )?(left|center|centre|middle|right)(?: side)?$/i,
+    ))
+  )
+    return edit(m[1], { placement: /centre|middle/i.test(m[2]) ? 'center' : m[2].toLowerCase() })
+  if ((m = s.match(/^(?:move|put|place) (.+?) (?:to|at) (\d+(?:\.\d+)?)%?,\s*(\d+(?:\.\d+)?)%?$/i)))
+    return edit(m[1], { frame: { x: Number(m[2]), y: Number(m[3]) } })
+  if ((m = s.match(/^make (.+?) (\d+(?:\.\d+)?)% wide$/i)))
+    return edit(m[1], { frame: { w: Number(m[2]) } })
+  if (
+    (m = s.match(/^(?:center|centre) (.+)$/i)) ||
+    (m = s.match(/^align (.+?) (?:to )?(?:the )?(left|right|center|centre)$/i)) ||
+    (m = s.match(/^make (.+?) (?:centered|centred)$/i))
+  ) {
+    const target = visualTarget(m[1], selectedType)
+    const align = m[2]?.toLowerCase().replace('centre', 'center') || 'center'
+    const type = target === 'selected' ? selectedType : target
+    return edit(
+      m[1],
+      ['image', 'action', 'button'].includes(type) ? { placement: align } : { frame: { align } },
+    )
+  }
+  if ((m = s.match(/^make (.+?) (?:a (?:little|bit) )?(#[0-9a-f]{6}|sans serif|[a-z]+)$/i))) {
+    const style = m[2].toLowerCase()
+    if (/^(?:larger|bigger|smaller)$/.test(style))
+      return edit(m[1], { resize: style === 'smaller' ? 'smaller' : 'larger' })
+    let frame
+    if (style === 'bold') frame = { bold: true }
+    else if (style === 'italic' || style === 'italics') frame = { italic: true }
+    else if (style === 'regular') frame = { bold: false, italic: false }
+    else if (style === 'serif' || style === 'sans' || style === 'sans serif')
+      frame = { font: style.split(' ')[0] }
+    else if (style.startsWith('#')) frame = { color: style }
+    else if (Object.hasOwn(colors, style)) frame = { color: colors[style] }
+    if (frame) return edit(m[1], { frame })
+  }
+}
+function parseCommand(command, selectedType) {
+  const input = command
+    .trim()
     .replace(/^(?:(?:can|could|would) you |please |i(?: want| need) (?:you )?to )+/i, '')
     .trim()
+  const visual = visualCommand(input, selectedType)
+  if (visual) return visual
+  const s = input.replace(/[.?]$/, '')
   let m
   if (
     (m = s.match(/^make (.+?) searchable$/i)) ||
@@ -609,7 +948,7 @@ function parseCommand(command) {
   return missing()
 }
 
-export function plan(site, pageId, sectionId, prompt) {
+export function plan(site, pageId, sectionId, prompt, selectedElement = '') {
   if (typeof prompt !== 'string' || prompt.length > 1600)
     fail('Keep the request under 1,600 characters.')
   const parts = prompt
@@ -618,5 +957,18 @@ export function plan(site, pageId, sectionId, prompt) {
     .filter(Boolean)
   if (!parts.length) return missing()
   if (parts.length > 10) fail('Make up to 10 changes in one request.')
-  return execute(site, pageId, sectionId, parts.map(parseCommand))
+  const section = site.pages.find((p) => p.id === pageId)?.sections.find((s) => s.id === sectionId)
+  let type =
+    section?.boxes?.find((b) => b.id === selectedElement)?.type ||
+    cardField(site, section, selectedElement)?.field.type ||
+    (selectedElement === 'action' ? 'button' : selectedElement)
+  const ops = parts.map((part) => {
+    const op = parseCommand(part, type)
+    if (op.op === 'box') type = op.type
+    else if (op.op === 'edit' && op.element !== 'selected')
+      type = op.element === 'action' ? 'button' : op.element
+    else if (op.op !== 'edit') type = ''
+    return op
+  })
+  return execute(site, pageId, sectionId, ops, selectedElement)
 }

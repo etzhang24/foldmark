@@ -19,7 +19,38 @@ import { Imports, NewPage, Review } from './Dialogs.jsx'
 import { plan, execute } from './planner.js'
 import { api, local } from './store.js'
 import css from './studio.css'
-import { releaseId } from './release.js'
+import { Gallery, Tools, makeTools, selection } from './Arrange.jsx'
+import { ElementPanel } from './ElementPanel.jsx'
+import arrangeCss from './arrange.css'
+import panelCss from './panel.css'
+import { teamHost } from './store.js'
+import { Welcome, Tour } from './Tour.jsx'
+import tourCss from './tour.css'
+const demo =
+  !document.getElementById('initial-site') &&
+  (location.hostname.endsWith('.workers.dev') ||
+    location.hostname.endsWith('.pages.dev') ||
+    new URLSearchParams(location.search).has('demo'))
+const sample = () => {
+  const data = example()
+  if (demo) {
+    data.actions[2].url = '/team'
+    data.pages.find((p) => p.path === '/give').sections[0].body =
+      'This sample shows where a donation page could go. In your own project, link the Donate button to the service you already use.'
+    const last = data.pages.find((p) => p.path === '/team')
+    last.sections.unshift({
+      ...last.sections[0],
+      id: 'joinDemo',
+      title: 'Join the garden',
+      body: 'This is a practice site. On your own site, you can connect the Join us button to your volunteer form. No message or registration was sent.',
+    })
+    data.notes = [
+      'Eastbank Garden is fictional. Its buttons lead to sample pages. This demo does not collect donations or sign-ups.',
+    ]
+  }
+  return data
+}
+
 const label = { pages: 'Pages', content: 'Content', style: 'Design' }
 const short = (v) => (v.length > 55 ? v.slice(0, 54) + '…' : v)
 const narrow = () => window.matchMedia('(max-width:760px)').matches
@@ -32,9 +63,12 @@ const prompts = [
   'Add a banner saying Registration is open until ' + (new Date().getFullYear() + 1) + '-06-30',
 ]
 const h = document.createElement('style')
-h.textContent = publicStyle + css
+h.textContent = publicStyle + css + tourCss + panelCss + arrangeCss
 document.head.append(h)
-function Studio({ initial, history }) {
+function Studio({ initial, history, fresh }) {
+  const [welcome, greet] = useState(fresh),
+    [step, guide] = useState(0)
+  const originalHeading = 'A garden for everyone.'
   const [site, setSite] = useState(initial),
     [pid, pageTo] = useState(initial.pages[0].id),
     [nav, panel] = useState({ id: 'pages' }),
@@ -47,7 +81,9 @@ function Studio({ initial, history }) {
     [prompt, write] = useState(''),
     [thinking, wait] = useState(false),
     [error, report] = useState(''),
-    [cloud, enable] = useState(false)
+    [cloud, enable] = useState(false),
+    [code, team] = useState(''),
+    [small, smallCanvas] = useState(narrow)
   const [versions, saveVersions] = useState(history),
     [status, server] = useState({}),
     [revision, connect] = useState(''),
@@ -79,7 +115,7 @@ function Studio({ initial, history }) {
   }
   const close = () => dialog('')
   useEffect(() => {
-    if (location.hostname === '127.0.0.1')
+    if (location.hostname === '127.0.0.1' || teamHost)
       api('status')
         .then(server)
         .catch(() => {})
@@ -87,6 +123,7 @@ function Studio({ initial, history }) {
   useEffect(() => {
     const n = ++auto.current
     stored('Saving…')
+    if (welcome) return
     local('project', site)
       .then(() => {
         if (auto.current === n) stored('Saved locally')
@@ -94,14 +131,22 @@ function Studio({ initial, history }) {
       .catch(() => {
         if (auto.current === n) stored('Save failed · export a copy')
       })
-  }, [site])
+  }, [site, welcome])
   useEffect(() => {
-    document.title = site.name + ' · Foldmark'
-  }, [site.name])
+    document.title = welcome ? 'Foldmark · Try the website editor' : site.name + ' · Foldmark'
+  }, [site.name, welcome])
   useEffect(() => {
     if (side.current) side.current.scrollTop = 0
-  }, [nav.id, nav.sid, nav.cid, nav.iid, nav.aid])
+  }, [nav.id, nav.sid, nav.cid, nav.iid, nav.aid, nav.eid])
+  useEffect(() => {
+    const sheet = pad.current?.querySelector('.sheet')
+    if (!sheet || !window.ResizeObserver) return
+    const ro = new ResizeObserver(([entry]) => smallCanvas(entry.contentRect.width <= 640))
+    ro.observe(sheet)
+    return () => ro.disconnect()
+  }, [welcome])
   function show(next) {
+    view(false)
     panel(next)
     if (narrow()) toggle(true)
   }
@@ -113,11 +158,11 @@ function Studio({ initial, history }) {
     panel({ id: 'pages' })
     toggle(false)
   }
-  function go(id) {
+  function go(id, stay = false) {
     pageTo(id)
     panel({ id: 'pages' })
     toggle(false)
-    if (pad.current) pad.current.scrollTop = 0
+    if (!stay && pad.current) pad.current.scrollTop = 0
   }
   function focus(id) {
     requestAnimationFrame(() => {
@@ -160,18 +205,22 @@ function Studio({ initial, history }) {
   }
   function replace(next, rev = '') {
     const valid = schema.parse(next)
+    view(false)
+    guide(0)
+    onDate('')
+    resize('desktop')
     checkpoint('Previous project')
     connect(rev)
     reset()
     write('')
     setSite(valid)
     pageTo(valid.pages[0].id)
-    pad.current.scrollTop = 0
+    if (pad.current) pad.current.scrollTop = 0
     undo.current = []
     redo.current = []
     last.current = {}
   }
-  function handoff() {
+  function handoff(keepOpen = false) {
     // Only include the selected project. Never copy the surrounding editor DOM or history.
     const project = JSON.stringify(schema.parse(site)).replaceAll('<', '\\u003c')
     const source = document.getElementById('foldmark-code').textContent
@@ -188,7 +237,7 @@ function Studio({ initial, history }) {
       '</script></body></html>'
     saveFile('Foldmark-editor.html', file, 'text/html')
     checkpoint('Editor handoff')
-    close()
+    if (keepOpen !== true) close()
   }
   function download() {
     saveFile('Foldmark-project.json', JSON.stringify(site, null, 2))
@@ -208,7 +257,25 @@ function Studio({ initial, history }) {
   }
   useEffect(() => {
     const keys = (e) => {
-      if (popup) return
+      if (popup || welcome) return
+      if (
+        nav.id === 'element' &&
+        !preview &&
+        !draft &&
+        !thinking &&
+        !e.target.closest('input,textarea,select,[contenteditable]')
+      ) {
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault()
+          visual.remove()
+          return
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key === 'd') {
+          e.preventDefault()
+          visual.duplicate()
+          return
+        }
+      }
       if (e.key === 'Escape') {
         if (draft || thinking) reset()
         else if (preview) view(false)
@@ -233,7 +300,19 @@ function Studio({ initial, history }) {
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
   })
+  const visual = makeTools(
+    { site, page, nav, change, day, notify },
+    pad,
+    panel,
+    toggle,
+    dialog,
+    small,
+  )
   const edit = {
+    eid: nav.eid,
+    pick: visual.pick,
+    commit: visual.commit,
+    boxText: visual.boxText,
     drag,
     drop: (i) => {
       if (drag.current !== null && i !== drag.current)
@@ -244,14 +323,21 @@ function Studio({ initial, history }) {
     selected: nav.sid,
     select,
     theme: () => show({ id: 'style' }),
-    name: (v) => change((d) => (d.name = v)),
+    name: (v) => change((d) => (d.name = v), 'inline-name'),
     patch: (id, props) =>
-      change((d) => Object.assign(find(find(d.pages, page.id).sections, id), props)),
+      change(
+        (d) => Object.assign(find(find(d.pages, page.id).sections, id), props),
+        'inline-' + id + '-' + Object.keys(props)[0],
+      ),
     item: (sid, cid, iid) => show({ id: 'item', sid, cid, iid }),
     value: (cid, iid, f, v) =>
-      change((d) => (find(find(d.collections, cid).items, iid).values[f] = v)),
+      change(
+        (d) => (find(find(d.collections, cid).items, iid).values[f] = v),
+        'inline-' + cid + '-' + iid + '-' + f,
+      ),
   }
   const ctx = {
+    visual,
     site,
     page,
     nav,
@@ -264,23 +350,47 @@ function Studio({ initial, history }) {
     replace,
     select,
     checkpoint,
+    demo,
+    guided: step === 3,
+    handoff: () => handoff(true),
+    finish: () => {
+      close()
+      guide(0)
+      view(false)
+      toggle(false)
+      go(site.pages[0].id)
+      notify(
+        step === 3
+          ? 'Tour complete. Keep editing, or choose Guide to start again.'
+          : 'Back in the editor. Your live site hasn’t changed.',
+      )
+    },
   }
-  async function build(p) {
+  function openBuilder() {
+    show({ id: 'builder', sid: nav.sid, eid: nav.eid })
+  }
+  async function build(p, forceLocal = false) {
     if (!p.trim() || thinking) return
+    if (step && (step !== 2 || p !== prompts[3])) guide(0)
     const token = ++request.current
     wait(true)
     report('')
     write(p)
-    show({ id: 'builder', sid: nav.sid })
+    openBuilder()
     try {
       const context = {
         page: page.id,
         section: nav.sid,
+        selectedElement: nav.eid,
+        currentText: visual.item?.type !== 'image' ? visual.item?.value?.slice(0, 2500) : undefined,
+        layout: visual.item ? visual.frame : section?.layout,
         today: day,
         pages: site.pages.map((x) => ({
           name: x.name,
           id: x.id,
-          sections: x.sections.map(({ id, type, title, collection }) => ({
+          path: x.path,
+          sections: x.sections.map(({ id, type, title, collection, boxes }) => ({
+            boxes: boxes?.map((b) => ({ id: b.id, type: b.type, text: short(b.text || '') })),
             id,
             type,
             title: short(title),
@@ -290,15 +400,37 @@ function Studio({ initial, history }) {
         collections: site.collections.map(({ id, name, fields }) => ({ id, name, fields })),
         buttons: site.actions.map(({ id, label }) => ({ id, label })),
       }
-      const result = cloud
-        ? execute(site, page.id, nav.sid, (await api('plan', { prompt: p, context })).ops)
-        : plan(site, page.id, nav.sid, p)
+      const online = cloud && !forceLocal
+      const result = online
+        ? execute(
+            site,
+            page.id,
+            nav.sid,
+            (await api('plan', { prompt: p, context }, 'POST', code)).ops,
+            nav.eid,
+          )
+        : plan(site, page.id, nav.sid, p, nav.eid)
+      result.online = online
       if (token !== request.current) return
       propose(result)
-      if (result.sectionId) focus(result.sectionId)
+      if (result.elementId)
+        requestAnimationFrame(() =>
+          pad.current
+            ?.querySelector(
+              '[data-section="' + result.sectionId + '"] [data-frame="' + result.elementId + '"]',
+            )
+            ?.scrollIntoView({ block: 'nearest' }),
+        )
+      else if (result.sectionId) focus(result.sectionId)
       else pad.current.scrollTop = 0
     } catch (e) {
-      if (token === request.current) report(e.message)
+      if (token === request.current) {
+        if (e.status === 401) {
+          enable(false)
+          team('')
+        }
+        report(e.message || 'Please try a smaller change.')
+      }
     } finally {
       if (token === request.current) wait(false)
     }
@@ -309,12 +441,60 @@ function Studio({ initial, history }) {
     propose(null)
     write('')
     last.current = {}
+    if (step === 2 && prompt === prompts[3]) {
+      visit(draft.site)
+      return
+    }
     const sec = find(find(draft.site.pages, draft.pageId).sections, draft.sectionId)
-    if (sec?.collection) show({ id: 'collection', cid: sec.collection, sid: sec.id })
+    if (sec && draft.elementId) {
+      visual.pick(sec.id, draft.elementId)
+      requestAnimationFrame(() =>
+        pad.current
+          ?.querySelector('[data-section="' + sec.id + '"] [data-key="' + draft.elementId + '"]')
+          ?.scrollIntoView({ block: 'nearest' }),
+      )
+    } else if (sec?.collection) show({ id: 'collection', cid: sec.collection, sid: sec.id })
     else if (sec) select(sec.id, true)
     else show({ id: 'pages' })
     notify('Changes applied to your draft. Undo anytime.')
   }
+  function startTour() {
+    if (!welcome) replace(sample())
+    greet(false)
+    guide(1)
+  }
+  function openGuide() {
+    dialog('guide')
+  }
+  function visit(data) {
+    const target =
+      data.pages.find((p) => p.path === '/programs') ||
+      data.pages.find((p) => p.sections.some((s) => s.collection === programs?.id))
+    if (!target) {
+      guide(0)
+      return
+    }
+    go(target.id)
+    guide(3)
+    view(true)
+    onDate('')
+  }
+  function stop() {
+    guide(0)
+    if (draft) reset()
+    view(false)
+  }
+  function trySearch() {
+    const input = pad.current.querySelector('.lookup input')
+    if (input) {
+      input.value = 'stories'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.scrollIntoView({ block: 'nearest' })
+    }
+  }
+  const programs = site.collections.find((c) => c.name === 'Programs')
+  const home = site.pages[0],
+    hero = home.sections.find((s) => s.type === 'hero')
   const locked = thinking || !!draft
   function builder(big) {
     return (
@@ -322,20 +502,31 @@ function Studio({ initial, history }) {
         <div className="row">
           <I n="builder" size={17} />
           <b>Builder</b>
-          {!big && (
-            <Btn
-              i="right"
-              label="Open builder"
-              onClick={() => show({ id: 'builder', sid: nav.sid })}
-            />
+          {teamHost && (
+            <button
+              className={'engine ' + (cloud ? 'live' : '')}
+              onClick={() => dialog('access')}
+              title="Builder settings"
+            >
+              {cloud ? 'OpenAI on' : 'Team AI'}
+            </button>
           )}
+          {!big && <Btn i="right" label="Open builder" onClick={() => openBuilder()} />}
         </div>
         <textarea
           aria-label="Build request"
           value={prompt}
           rows={big ? 4 : 2}
           onChange={(e) => write(e.target.value)}
-          placeholder={big ? 'Describe the change…' : 'What would you like to change?'}
+          placeholder={
+            cloud
+              ? nav.eid
+                ? 'What should change here?'
+                : 'Describe your change…'
+              : nav.eid
+                ? 'Try “Make this bigger”'
+                : 'What would you like to change?'
+          }
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()
@@ -344,8 +535,8 @@ function Studio({ initial, history }) {
           }}
         />
         <div className="row between">
-          <button className="linkbtn" onClick={() => show({ id: 'builder', sid: nav.sid })}>
-            {big ? (cloud ? 'Connected model' : 'Local commands') : 'Try an example'}
+          <button className="linkbtn" onClick={() => openBuilder()}>
+            {big ? (cloud ? 'OpenAI' : 'Local commands') : 'Try an example'}
           </button>
           <Btn
             className="primary"
@@ -432,11 +623,36 @@ function Studio({ initial, history }) {
       </>
     )
   }
+  if (welcome)
+    return (
+      <Welcome
+        start={startTour}
+        skip={() => greet(false)}
+        bring={() => {
+          greet(false)
+          dialog('import')
+        }}
+      />
+    )
   return (
-    <div className={'studio ' + (drawer ? 'drawer ' : '') + (preview ? 'preview' : '')}>
+    <div
+      className={
+        (step === 1 ? 'guiding ' : '') +
+        'studio ' +
+        (drawer ? 'drawer ' : '') +
+        (preview ? 'preview' : '')
+      }
+    >
       <header className="bar">
         <div className="row brand">
-          <Btn i="menu" className="mobile" label="Toggle sidebar" onClick={() => toggle(!drawer)} />
+          {!preview && (
+            <Btn
+              i="menu"
+              className="mobile"
+              label="Toggle sidebar"
+              onClick={() => toggle(!drawer)}
+            />
+          )}
           <button
             className="mark"
             disabled={locked}
@@ -482,6 +698,7 @@ function Studio({ initial, history }) {
               className="look"
               label={preview ? 'Back to editor' : 'Preview'}
               onClick={() => {
+                if (!preview && small && width !== 'phone' && window.innerWidth > 640) resize('phone')
                 view(!preview)
                 toggle(false)
               }}
@@ -500,6 +717,60 @@ function Studio({ initial, history }) {
           )}
         </div>
       </header>
+      {step > 0 && (
+        <Tour
+          step={step}
+          stop={stop}
+          returnHome={
+            !hero || page !== home || preview || locked
+              ? () => {
+                  reset()
+                  view(false)
+                  go(home.id)
+                  if (!hero) {
+                    guide(0)
+                    openGuide()
+                  }
+                }
+              : null
+          }
+          changed={!!hero?.title.trim() && hero.title.trim() !== originalHeading}
+          example={() => {
+            toggle(false)
+            edit.patch(hero.id, { title: 'Grow with us in Brooklyn.' })
+            go(home.id)
+          }}
+          next={() => {
+            toggle(false)
+            panel({ id: 'pages' })
+            guide(2)
+          }}
+          make={() => {
+            if (programs?.search) visit(site)
+            else {
+              build(prompts[3], true)
+              toggle(false)
+            }
+          }}
+          proposing={!!draft}
+          apply={apply}
+          returnSearch={
+            !preview ||
+            !programs?.search ||
+            !page.sections.some((s) => s.collection === programs.id)
+              ? () => {
+                  if (programs?.search) visit(site)
+                  else {
+                    guide(2)
+                    view(false)
+                  }
+                }
+              : null
+          }
+          trySearch={trySearch}
+          finish={() => dialog('review')}
+        />
+      )}
       <div className="workspace">
         {!preview && (
           <>
@@ -507,6 +778,11 @@ function Studio({ initial, history }) {
               <button className="curtain" aria-label="Show canvas" onClick={() => toggle(false)} />
             )}
             <aside>
+              {demo && !locked && (
+                <Btn className="mobile full" i="folder" onClick={() => dialog('project')}>
+                  Project options
+                </Btn>
+              )}
               {tabs && (
                 <div className="tabs">
                   {Object.keys(label).map((k) => (
@@ -520,6 +796,8 @@ function Studio({ initial, history }) {
               <div ref={side} className="panescroll">
                 {nav.id === 'pages' ? (
                   pageList()
+                ) : nav.id === 'element' ? (
+                  <ElementPanel key={nav.sid + nav.eid} ctx={ctx} />
                 ) : nav.id === 'builder' ? (
                   <>
                     <div className="row panehead">
@@ -528,6 +806,7 @@ function Studio({ initial, history }) {
                     </div>
                     {draft ? (
                       <>
+                        {draft.online && <small>Proposed by OpenAI · {status.model}</small>}
                         <p>{prompt}</p>
                         <ol>
                           {draft.steps.map((s, i) => (
@@ -535,9 +814,11 @@ function Studio({ initial, history }) {
                           ))}
                         </ol>
                         <p className="hint">
-                          The canvas shows the proposed version. Your draft stays unchanged until
-                          you apply.
+                          You’re seeing a preview. Your draft stays unchanged until you apply.
                         </p>
+                        <Btn className="mobile border full" i="eye" onClick={() => toggle(false)}>
+                          See proposed page
+                        </Btn>
                         <Btn className="primary full" i="check" onClick={apply}>
                           Apply changes
                         </Btn>
@@ -558,18 +839,45 @@ function Studio({ initial, history }) {
                             {error}
                           </p>
                         )}
-                        {status.assistant && (
+                        {status.assistant && !teamHost && (
                           <Check value={cloud} set={enable}>
                             Send my request and page outline to {status.provider} for planning
                           </Check>
                         )}
+                        {teamHost && (
+                          <p className="hint">
+                            {cloud
+                              ? 'OpenAI sees the request, selected text and site outline. Check facts before applying.'
+                              : 'Local commands use built-in rules. Choose Team AI for natural-language requests.'}
+                          </p>
+                        )}
                         <h4>Try a change</h4>
+                        {nav.eid && (
+                          <button className="example" onClick={() => build('Make this bigger')}>
+                            Make this bigger
+                            <I n="arrow" />
+                          </button>
+                        )}
                         {prompts
-                          .filter(
-                            (x) =>
-                              !x.includes('board members') ||
-                              site.collections.some((c) => /board/i.test(c.name)),
-                          )
+                          .filter((x) => {
+                            if (x === prompts[0])
+                              return site.collections.some(
+                                (c) =>
+                                  /board/i.test(c.name) &&
+                                  !c.fields.some((f) => f.label === 'Photo'),
+                              )
+                            if (x === prompts[1])
+                              return !site.pages.some((p) => p.path === '/volunteer')
+                            if (x === prompts[2])
+                              return (
+                                page.sections.some((s) => s.title === 'Events') &&
+                                page.sections.some((s) => s.title === 'Programs')
+                              )
+                            if (x === prompts[3]) return programs && !programs.search
+                            if (x === prompts[4])
+                              return !site.collections.some((c) => c.name === 'Services')
+                            return true
+                          })
                           .map((p) => (
                             <button className="example" key={p} onClick={() => build(p)}>
                               {p}
@@ -577,9 +885,8 @@ function Studio({ initial, history }) {
                             </button>
                           ))}
                         <p className="hint">
-                          Local commands understand sections, lists, fields, buttons and scheduling.
-                          Separate steps with a semicolon. You can review the whole plan before
-                          applying it.
+                          You can change sections, lists, fields, buttons and schedules. Separate
+                          steps with a semicolon. You can review the whole plan before applying it.
                         </p>
                       </>
                     )}
@@ -593,12 +900,29 @@ function Studio({ initial, history }) {
           </>
         )}
         <div className="stage">
+          {!preview && !locked && (
+            <Tools ctx={ctx} open={() => show(nav)} openBuilder={openBuilder} />
+          )}
           <div className="subbar row between">
             <div className="row trail">
               <I n={displayed.path === '/' ? 'home' : 'file'} size={14} />
               {displayed.name}
               <span>{displayed.path}</span>
             </div>
+            {nav.id === 'element' && !preview && !locked && (
+              <button
+                className="linkbtn reflow"
+                title="Restore automatic layout for this section"
+                onClick={visual.reflow}
+              >
+                Auto layout
+              </button>
+            )}
+            {demo && !locked && !step && !preview && (
+              <button className="guideBtn" onClick={openGuide}>
+                Guide
+              </button>
+            )}
             {preview ? (
               <div className="row dated">
                 <label>
@@ -650,13 +974,109 @@ function Studio({ initial, history }) {
               )}
             </div>
           </div>
-          {locked && !drawer && (
+          {locked && !drawer && !step && (
             <button className="mobile reopen" onClick={() => toggle(true)}>
               Review changes
             </button>
           )}
         </div>
       </div>
+      {(popup === 'image' || popup === 'replaceImage') && (
+        <Gallery
+          close={close}
+          pick={(src, alt) => visual.imagePick(src, alt, popup === 'replaceImage')}
+        />
+      )}
+      {popup === 'access' && (
+        <Modal title="Team AI" close={close}>
+          <p>
+            Ask OpenAI to work on the selected text, arrange an image or build a section. Each
+            change opens for review first.
+          </p>
+          <div className="summary">
+            <b>{status.model || 'OpenAI'} · Columbia Software Solutions</b>
+            <p>
+              Your request, selected text and a brief site outline go to OpenAI. Leave out
+              confidential information.
+            </p>
+          </div>
+          {cloud ? (
+            <Btn
+              className="border full"
+              onClick={() => {
+                enable(false)
+                team('')
+                close()
+              }}
+            >
+              Switch to local commands
+            </Btn>
+          ) : (
+            <form
+              className="access"
+              onSubmit={(e) => {
+                e.preventDefault()
+                let v = e.currentTarget.elements.passcode.value.trim()
+                if (v.length >= 8) {
+                  team(v)
+                  enable(true)
+                  close()
+                  openBuilder()
+                }
+              }}
+            >
+              <label className="field">
+                <span>Team code</span>
+                <input
+                  autoComplete="off"
+                  type="password"
+                  name="passcode"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  placeholder="Enter the CSS team code"
+                />
+              </label>
+              <small>
+                The code is checked on your first request and stays in this tab until you reload.
+              </small>
+              <button className="btn primary full" type="submit">
+                Use Team AI
+              </button>
+              <Btn className="full" onClick={close}>
+                Continue with local commands
+              </Btn>
+            </form>
+          )}
+        </Modal>
+      )}
+      {popup === 'guide' && (
+        <Modal title="Try the guided tour" close={close}>
+          <p>
+            Work through a sample nonprofit site. You’ll change a headline, add search to two pages,
+            test it and save a copy.
+          </p>
+          <p>
+            Starting the tour opens a fresh Eastbank Garden. Your current draft moves to History in
+            this browser.
+          </p>
+          <Btn
+            className="primary full"
+            onClick={() => {
+              close()
+              startTour()
+            }}
+          >
+            Start guided tour
+          </Btn>
+          <Btn className="border full" onClick={() => dialog('import')}>
+            Open or import a site
+          </Btn>
+          <Btn className="full" onClick={close}>
+            Keep editing
+          </Btn>
+        </Modal>
+      )}
       {popup === 'review' && <Review ctx={ctx} close={close} />}
       {popup === 'import' && <Imports close={close} replace={replace} status={status} api={api} />}
       {['page', 'new'].includes(popup) && (
@@ -670,6 +1090,11 @@ function Studio({ initial, history }) {
               {saved} · {site.pages.length} pages
             </p>
           </div>
+          {demo && (
+            <Btn className="full" i="builder" onClick={openGuide}>
+              Guided tour
+            </Btn>
+          )}
           <Btn className="full" i="plus" onClick={() => dialog('new')}>
             New site
           </Btn>
@@ -693,7 +1118,7 @@ function Studio({ initial, history }) {
           <Btn
             className="full"
             i="home"
-            onClick={() => confirm('Reopen the garden example?', () => replace(example()))}
+            onClick={() => confirm('Reopen the garden example?', () => replace(sample()))}
           >
             Reopen sample
           </Btn>
@@ -781,7 +1206,7 @@ async function init() {
   const seed = document.getElementById('initial-site')
   if (seed && !site) site = schema.parse(JSON.parse(seed.textContent))
   createRoot(document.getElementById('root')).render(
-    <Studio initial={site || example()} history={history || []} />,
+    <Studio initial={site || sample()} history={history || []} fresh={demo && !site} />,
   )
 }
 init()

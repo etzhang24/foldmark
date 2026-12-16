@@ -1,0 +1,144 @@
+.elementPanel .panehead {
+  gap: 1px;
+  margin: 0 -5px 9px;
+}
+.elementPanel .panehead h2 {
+  flex: 1;
+  padding-inline: 4px;
+  min-width: 0;
+  font-size: 15px;
+}
+.elementPanel .panehead .icon {
+  color: var(--dim);
+}
+.elementPanel .panehead .icon.danger {
+  color: #ac352d;
+}
+.elementPanel .panehead .icon:hover {
+  color: var(--blue);
+  background: var(--soft);
+}
+.elementPanel .field {
+  margin: 11px 0;
+}
+.elementPanel .field textarea {
+  min-height: 60px;
+  display: block;
+}
+.elementPanel input[type='range'] {
+  margin: 0;
+  cursor: pointer;
+}
+.elementPanel .epChooser {
+  text-overflow: ellipsis;
+  margin-bottom: 1px;
+}
+.elementPanel small {
+  display: block;
+  line-height: 1.4;
+}
+.elementPanel .epLink {
+  padding: 5px 4px;
+  gap: 7px;
+  font-weight: 550;
+  color: var(--blue);
+}
+.epFormats {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  background: #f4f5f7;
+  border-radius: 8px;
+}
+.epFormats .btn {
+  flex: 1;
+  padding: 4px 0;
+  min-height: 29px;
+  border-radius: 5px;
+}
+.epFormats .btn:hover:not(:disabled) {
+  background: #e8eaef;
+}
+.epFormats .btn[aria-pressed='true'] {
+  color: var(--blue);
+  background: white;
+  box-shadow: 0 1px 3px #19203a18;
+}
+.epFormats b {
+  font-size: 14px;
+}
+.epFormats i {
+  font:
+    bold italic 16px/1 Georgia,
+    serif;
+}
+.epDivider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: #d2d6dd;
+}
+.epPair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 78px;
+  gap: 10px;
+}
+.epPair .field {
+  margin-bottom: 0;
+}
+.epPair input[type='color'] {
+  border: 1px solid #dcdfe6;
+  background: white;
+  height: 37px;
+  width: 100%;
+  padding: 4px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.epPair input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.epPair input[type='color']::-webkit-color-swatch {
+  border-radius: 4px;
+  border: 1px solid #0001;
+}
+.epPhoto {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin-top: 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.epPhoto img {
+  display: block;
+  height: 96px;
+  width: 100%;
+  background: #f6f7f8;
+  object-fit: contain;
+}
+.epPhoto span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 35px;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 550;
+}
+.epDepth .btn {
+  flex: 1;
+  padding-inline: 4px;
+  gap: 5px;
+}
+@media (max-width: 760px) {
+  .elementPanel .btn {
+    min-height: 37px;
+  }
+  .elementPanel .epFormats .btn {
+    min-height: 36px;
+  }
+}

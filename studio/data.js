@@ -180,6 +180,7 @@ export const uses = (site, id) =>
         (s) =>
           s.collection === id ||
           s.action === id ||
+          s.boxes?.some((b) => b.action === id) ||
           find(site.collections, s.collection)?.items.some((i) => i.action === id),
       ) || site.navAction === id,
   )

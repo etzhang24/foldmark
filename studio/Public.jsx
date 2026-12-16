@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { find, inactive, expired, firstText, archived, localDay } from './data.js'
@@ -8,6 +8,8 @@ import book from './book.svg'
 import plants from './plants.svg'
 import tools from './tools.svg'
 import style from './site.css'
+import { Plane, Piece } from './Plane.jsx'
+import layout from './layout.css'
 import serif from '@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2'
 import regular from '@fontsource/geist-sans/files/geist-sans-latin-400-normal.woff2'
 import bold from '@fontsource/geist-sans/files/geist-sans-latin-600-normal.woff2'
@@ -19,7 +21,8 @@ export function photo(src) {
 }
 export const publicStyle =
   `@font-face{font-family:Fold;src:url(${regular})} @font-face{font-family:Fold;src:url(${bold});font-weight:550 900} @font-face{font-family:Leaf;src:url(${serif});font-weight:100 900}` +
-  style
+  style +
+  layout
 
 function filterList(input) {
   const container = input.closest('section')
@@ -38,34 +41,67 @@ function filterList(input) {
   }
   container.querySelector('.nomatches').hidden = !!count || !input.value
 }
-export function Site({ site, page, day, edit, go, release = false, proposal = false }) {
-  function words(tag, value, set, placeholder = 'Type here', key = '') {
-    const props = edit
-      ? {
-          contentEditable: 'plaintext-only',
-          suppressContentEditableWarning: true,
-          spellCheck: true,
-          'data-tip': placeholder,
-          role: 'textbox',
-          'aria-label': placeholder,
-          onKeyDown: (e) => {
-            if (e.key === 'Escape') {
-              e.currentTarget.textContent = value
-              e.currentTarget.blur()
-              e.stopPropagation()
-            } else if (e.key === 'Enter' && (tag !== 'p' || e.metaKey || e.ctrlKey)) {
-              e.preventDefault()
-              e.currentTarget.blur()
-            }
-          },
-          onBlur: (e) => {
-            let v = e.currentTarget.innerText.replace(/\r/g, '').trim()
-            if (v !== value) set(v)
-            else e.currentTarget.textContent = value
-          },
+function InlineText({ tag: Tag, value, set, placeholder, optional }) {
+  const node = useRef(null)
+  const original = useRef(value)
+  const [editing, focus] = useState(false)
+  // The browser owns the text node during typing, including its caret and IME composition.
+  useLayoutEffect(() => {
+    const el = node.current
+    if (el && el !== document.activeElement && el.textContent !== value) el.textContent = value
+  })
+  if (optional && !editing && !value) return null
+  function save(el, finish = false) {
+    const text = el.innerText.replace(/\r/g, '')
+    const next = finish ? text.trim() : text
+    if (next !== value) set(next)
+    if (finish) el.textContent = next
+  }
+  return (
+    <Tag
+      ref={node}
+      contentEditable="plaintext-only"
+      spellCheck
+      data-tip={placeholder}
+      role="textbox"
+      aria-label={placeholder}
+      onFocus={() => {
+        original.current = value
+        focus(true)
+      }}
+      onInput={(e) => save(e.currentTarget)}
+      onKeyDown={(e) => {
+        if (e.isComposing || e.nativeEvent?.isComposing) return
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          e.currentTarget.textContent = original.current
+          e.currentTarget.blur()
+        } else if (e.key === 'Enter' && (Tag !== 'p' || e.metaKey || e.ctrlKey)) {
+          e.preventDefault()
+          e.currentTarget.blur()
         }
-      : {}
-    return React.createElement(tag, { ...props, key }, value)
+      }}
+      onBlur={(e) => {
+        save(e.currentTarget, true)
+        focus(false)
+      }}
+    />
+  )
+}
+
+export function Site({ site, page, day, edit, go, release = false, proposal = false }) {
+  function words(tag, value, set, placeholder = 'Type here', key = '', optional = false) {
+    if (!edit) return value ? React.createElement(tag, { key }, value) : null
+    return (
+      <InlineText
+        key={key || placeholder}
+        tag={tag}
+        value={value}
+        set={set}
+        placeholder={placeholder}
+        optional={optional}
+      />
+    )
   }
   function open(e, url) {
     if (edit || proposal) {
@@ -96,7 +132,7 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
       <span>{label}</span>
     )
   }
-  function action(id, cls = 'sitebtn') {
+  function action(id, cls = 'sitebtn', framed = false) {
     const a = find(site.actions, id)
     if (!a) return null
     const closed = a.status === 'closed' || expired(a.until, day)
@@ -104,7 +140,7 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
       <span
         className="actionslot"
         onClick={
-          edit
+          edit && !framed
             ? (e) => {
                 e.preventDefault()
                 e.stopPropagation()
@@ -179,56 +215,78 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
                     : undefined
                 }
               >
-                {c.fields
-                  .filter((f) => f.type === 'image')
-                  .map((f) => {
-                    const src = photo(item.values[f.id])
-                    return !src && (edit || proposal) ? (
-                      <div className="fieldPlaceholder" key={f.id}>
-                        + {f.label}
-                      </div>
-                    ) : src ? (
-                      <img
-                        key={f.id}
-                        className={
-                          'cardpic ' + (Object.hasOwn(pictures, item.values[f.id]) ? 'drawing' : '')
-                        }
-                        src={src}
-                        alt={item.values[f.id + 'Alt'] || item.values[firstText(c)] || ''}
-                      />
-                    ) : null
-                  })}
-                <div className="infopart">
+                <Plane s={s} card>
                   {c.fields
-                    .filter((f) => f.type !== 'image')
+                    .filter((f) => f.type === 'image')
                     .map((f) => {
-                      const v = item.values[f.id] || ''
-                      if (f.type === 'date')
-                        return v ? (
-                          <time key={f.id} dateTime={v}>
-                            {/^\d{4}-\d\d-\d\d$/.test(v)
-                              ? new Date(v + 'T12:00:00').toLocaleDateString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  year: 'numeric',
-                                })
-                              : v}
-                          </time>
-                        ) : null
-                      if (f.type === 'link')
-                        return v ? <div key={f.id}>{anchor(v, f.label + ' ↗')}</div> : null
-                      return (
-                        (v || edit) &&
-                        words(
-                          f.id === firstText(c) ? 'h3' : 'p',
-                          v,
-                          (x) => edit.value(c.id, item.id, f.id, x),
-                          f.label,
-                          f.id,
-                        )
-                      )
+                      const src = photo(item.values[f.id])
+                      return !src && (edit || proposal) ? (
+                        <div className="fieldPlaceholder" key={f.id}>
+                          + {f.label}
+                        </div>
+                      ) : src ? (
+                        <Piece
+                          s={s}
+                          edit={edit}
+                          key={f.id}
+                          kind="image"
+                          caption={f.label}
+                          eid={'item_' + item.id + '_' + f.id}
+                        >
+                          <img
+                            draggable={false}
+                            className={
+                              'cardpic ' +
+                              (Object.hasOwn(pictures, item.values[f.id]) ? 'drawing' : '')
+                            }
+                            src={src}
+                            alt={item.values[f.id + 'Alt'] || item.values[firstText(c)] || ''}
+                          />
+                        </Piece>
+                      ) : null
                     })}
-                </div>
+                  <div className="infopart">
+                    {c.fields
+                      .filter((f) => f.type !== 'image')
+                      .map((f) => {
+                        const v = item.values[f.id] || ''
+                        if (f.type === 'date')
+                          return v ? (
+                            <time key={f.id} dateTime={v}>
+                              {/^\d{4}-\d\d-\d\d$/.test(v)
+                                ? new Date(v + 'T12:00:00').toLocaleDateString('en-US', {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    year: 'numeric',
+                                  })
+                                : v}
+                            </time>
+                          ) : null
+                        if (f.type === 'link')
+                          return v ? <div key={f.id}>{anchor(v, f.label + ' ↗')}</div> : null
+                        return (
+                          (v || edit) && (
+                            <Piece
+                              s={s}
+                              edit={edit}
+                              key={f.id}
+                              kind="text"
+                              caption={f.label}
+                              eid={'item_' + item.id + '_' + f.id}
+                            >
+                              {words(
+                                f.id === firstText(c) ? 'h3' : 'p',
+                                v,
+                                (x) => edit.value(c.id, item.id, f.id, x),
+                                f.label,
+                                f.id,
+                              )}
+                            </Piece>
+                          )
+                        )
+                      })}
+                  </div>
+                </Plane>
                 {action(item.action, 'smallbtn')}
               </article>
             )
@@ -300,16 +358,22 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
           if (s.hidden || (!release && off)) return null
           const pic = photo(s.image)
           const Tag = s.type === 'faq' ? 'details' : 'div'
-          const title =
-            (s.title || (edit && s.type !== 'photo')) &&
-            words(
-              s.type === 'faq' ? 'summary' : s.type === 'hero' || i === 0 ? 'h1' : 'h2',
-              s.title,
-              (v) => edit.patch(s.id, { title: v }),
-              'Section heading',
-            )
-          const body =
-            s.body && words('p', s.body, (v) => edit.patch(s.id, { body: v }), 'Section text')
+          const title = words(
+            s.type === 'faq' ? 'summary' : s.type === 'hero' || i === 0 ? 'h1' : 'h2',
+            s.title,
+            (v) => edit.patch(s.id, { title: v }),
+            'Section heading',
+            'title',
+            s.type === 'photo',
+          )
+          const body = words(
+            'p',
+            s.body,
+            (v) => edit.patch(s.id, { body: v }),
+            'Section text',
+            'body',
+            true,
+          )
           const selected = edit?.selected === s.id
           return (
             <section
@@ -325,7 +389,7 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
                 s.layout,
                 s.space || 'normal',
                 selected ? 'picked' : '',
-                pic ? 'haspic' : '',
+                pic && s.type === 'faq' ? 'haspic' : '',
               ].join(' ')}
               style={{ '--scale': s.size }}
               onClick={
@@ -381,25 +445,65 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
                   Edit section
                 </button>
               )}
-              <Tag className="copy">
-                {title}
-                {body}
-                {action(s.action)}
-              </Tag>
-              {pic && (
-                <img
-                  className={'bigpic ' + (s.image === 'park' ? 'drawing' : '')}
-                  src={pic}
-                  alt={s.alt}
-                  onClick={
-                    edit
-                      ? (e) => {
-                          e.stopPropagation()
-                          edit.select(s.id)
-                        }
-                      : undefined
-                  }
-                />
+              {s.type === 'faq' ? (
+                <>
+                  <Tag className="copy">
+                    {title}
+                    {body}
+                    {action(s.action)}
+                  </Tag>
+                  {pic && <img className="bigpic" src={pic} alt={s.alt} />}
+                </>
+              ) : (
+                <Plane s={s} cls={pic ? 'withPic' : ''}>
+                  <div className="copy">
+                    {(s.title || (edit && s.type !== 'photo' && !s.frames?.title?.hidden)) && (
+                      <Piece kind="title" s={s} edit={edit} eid="title">
+                        {title}
+                      </Piece>
+                    )}
+                    {(s.body || (edit && edit.eid === 'body' && edit.selected === s.id)) && (
+                      <Piece kind="text" s={s} edit={edit} eid="body">
+                        {body}
+                      </Piece>
+                    )}
+                    {s.action && (
+                      <Piece kind="button" s={s} edit={edit} eid="action">
+                        {action(s.action, 'sitebtn', true)}
+                      </Piece>
+                    )}
+                  </div>
+                  {pic && (
+                    <Piece kind="image" s={s} edit={edit} eid="image">
+                      <img
+                        className={'bigpic ' + (s.image === 'park' ? 'drawing' : '')}
+                        src={pic}
+                        alt={s.alt}
+                        draggable={false}
+                      />
+                    </Piece>
+                  )}
+                  {s.boxes?.map((b) => (
+                    <Piece kind={b.type} s={s} edit={edit} eid={b.id} key={b.id}>
+                      {b.type === 'image' ? (
+                        photo(b.image) ? (
+                          <img
+                            draggable={false}
+                            className="bigpic"
+                            src={photo(b.image)}
+                            alt={b.alt}
+                          />
+                        ) : edit ? (
+                          <div className="fieldPlaceholder">Choose an image</div>
+                        ) : null
+                      ) : b.type === 'button' ? (
+                        action(b.action, 'sitebtn', true)
+                      ) : (
+                        words('p', b.text, (v) => edit.boxText(s.id, b.id, v), 'Text box', b.id)
+                      )}
+                    </Piece>
+                  ))}
+                </Plane>
               )}
               {s.type === 'collection' && records(s, find(site.collections, s.collection))}
             </section>

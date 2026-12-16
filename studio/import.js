@@ -428,9 +428,13 @@ function validated(site) {
   checkIds(project.pages)
   checkIds(project.collections)
   checkIds(project.actions)
+  if (project.logo && project.logo !== 'sprout') project.logo = safeImage(project.logo)
   for (const page of project.pages) {
     checkIds(page.sections)
-    for (const section of page.sections) section.image = safeImage(section.image)
+    for (const section of page.sections) {
+      section.image = safeImage(section.image)
+      for (const box of section.boxes || []) box.image = safeImage(box.image)
+    }
   }
   for (const col of project.collections) {
     checkIds(col.fields)
@@ -691,7 +695,25 @@ export async function importFiles(input) {
   for (const f of files.filter((f) => /\.(?:jpe?g|webp|png)$/i.test(f.name)))
     photos.set(f.name, await readPhoto(f))
   for (const f of pages) {
-    const root = parseHTML(await f.text())
+    const raw = await f.text()
+    // A saved editor is a template with one inert JSON payload. Never execute the file.
+    const start = raw
+      .slice(0, 2048)
+      .match(/<script id="initial-site" type="application\/json" data-key="[a-f0-9-]+">/i)
+    if (start) {
+      if (files.length !== 1) fail('Choose the editable Foldmark copy on its own.')
+      const offset = start.index + start[0].length
+      const end = raw.indexOf('</script>', offset)
+      if (end < 0) fail('This editor copy is incomplete. Try another copy.')
+      let project
+      try {
+        project = JSON.parse(raw.slice(offset, end))
+      } catch {
+        fail('This editor copy is damaged. Choose another saved copy.')
+      }
+      return validated(project)
+    }
+    const root = parseHTML(raw)
     docs.push(documentInfo(root, local + encodeURIComponent(f.name)))
   }
   return assemble(docs, photos)

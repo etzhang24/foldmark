@@ -1,0 +1,376 @@
+.welcome {
+  min-height: 100dvh;
+  background: #fcfbf7;
+  color: #16202a;
+  display: grid;
+  align-items: stretch;
+}
+.welcomeBody {
+  width: min(88%, 1210px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.welcome header,
+.welcome footer,
+.welcome main,
+.startRow,
+.welcome footer button,
+.welcome figcaption,
+.caption {
+  display: flex;
+  align-items: center;
+}
+.welcome header,
+.welcome footer,
+.welcome main,
+.welcome figcaption {
+  justify-content: space-between;
+}
+.welcome header {
+  height: 96px;
+  border-bottom: 1px solid #dfe1db;
+}
+.welcome header > span + span {
+  font-size: 13px;
+  color: #545e63;
+  letter-spacing: -0.015em;
+}
+.welcome .caption {
+  font-weight: 600;
+  font-size: 14px;
+  color: #254eea;
+  gap: 9px;
+}
+.caption i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.welcome main {
+  flex: 1;
+  padding: 36px 0 49px;
+}
+.welcome section {
+  width: 56%;
+}
+.welcome h1 {
+  font:
+    470 clamp(46px, 5.55vw, 80px)/1.035 Leaf,
+    Georgia,
+    serif;
+  letter-spacing: -0.069em;
+  margin: 23px 0 22px;
+  text-wrap: balance;
+}
+.welcome p {
+  max-width: 460px;
+  color: #47505b;
+  font-size: clamp(16px, 1.36vw, 20px);
+  line-height: 1.53;
+  letter-spacing: -0.02em;
+  margin: 0 0 29px;
+}
+.startRow {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.welcome .btn {
+  min-height: 47px;
+  padding: 0 18px;
+  font-size: 15px;
+  border-radius: 9px;
+  gap: 14px;
+}
+.welcome .btn.border {
+  border-color: #d1d6db;
+  background: transparent;
+}
+.welcome .btn.border:hover {
+  background: #f0efeb;
+}
+.welcomeNote {
+  font-size: 13px;
+  color: #616a75;
+  margin-top: 17px;
+  line-height: 1.55;
+}
+.welcome figure {
+  margin: 0;
+  width: 43%;
+}
+.welcome img {
+  width: 100%;
+  display: block;
+}
+.welcome figcaption {
+  margin: 3% 10% 0;
+  color: #164e3c;
+  font:
+    550 18px Leaf,
+    serif;
+  letter-spacing: -0.04em;
+}
+.welcome figcaption span {
+  font:
+    400 13px Fold,
+    sans-serif;
+  letter-spacing: 0;
+}
+.welcome footer {
+  border-top: 1px solid #dfe1db;
+  padding: 26px 0;
+  color: #515a62;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.welcome footer button {
+  font-weight: 600;
+  gap: 5px;
+  color: var(--blue);
+}
+.welcome footer button:hover {
+  background: none;
+  text-decoration: underline;
+}
+.tour {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  position: relative;
+  flex: none;
+  border-bottom: 1px solid #cedcfc;
+  padding: 13px 23px;
+  background: #eef3ff;
+  color: #17264b;
+}
+.tourText {
+  flex: 1;
+  min-width: 0;
+}
+.tourText > div {
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  gap: 10px;
+}
+.tour p {
+  color: #364665;
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 4px 0 0;
+}
+.stepno {
+  background: #dbe6ff;
+  color: #153db7;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 12px;
+  flex: none;
+}
+.tour .btn {
+  min-height: 36px;
+}
+.tour .btn.icon {
+  min-height: 31px;
+}
+.guiding .hero h1[contenteditable] {
+  outline: 2px dashed #2955f5;
+  outline-offset: 5px;
+  border-radius: 2px;
+  cursor: text;
+}
+.guiding .hero h1[contenteditable]:focus {
+  outline-style: solid;
+}
+.guideBtn {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+.subbar .guideBtn:hover {
+  background: #e0e6fa;
+}
+.btn.mobile {
+  display: none;
+}
+@media (max-width: 900px) {
+  .welcomeBody {
+    width: 91%;
+  }
+  .welcome .btn {
+    font-size: 14px;
+    min-height: 44px;
+    padding: 0 13px;
+  }
+  .welcome .startRow {
+    gap: 8px;
+  }
+  .welcome h1 {
+    font-size: 5.5vw;
+  }
+  .welcome p {
+    max-width: 97%;
+  }
+}
+@media (max-width: 760px) {
+  .btn.mobile {
+    display: flex;
+  }
+  .tour {
+    flex-wrap: wrap;
+    gap: 9px;
+    padding: 11px 15px;
+  }
+  .tourText {
+    flex-basis: 100%;
+    padding-right: 25px;
+  }
+  .tour .exitTour {
+    position: absolute;
+    right: 7px;
+    top: 7px;
+  }
+  .tour .btn {
+    min-height: 33px;
+  }
+  .tourText > div {
+    font-size: 14px;
+  }
+  .tour p {
+    font-size: 12.5px;
+  }
+  .subbar .row {
+    gap: 4px;
+  }
+  .subbar .guideBtn {
+    padding-inline: 4px;
+  }
+  .welcomeBody {
+    width: min(89%, 540px);
+  }
+  .welcome main {
+    flex-direction: column-reverse;
+    justify-content: center;
+    align-items: start;
+    gap: 15px;
+    padding: 20px 0 26px;
+  }
+  .welcome section {
+    width: 100%;
+  }
+  .welcome header {
+    height: 66px;
+  }
+  .welcome header > span + span {
+    font-size: 11px;
+    max-width: 112px;
+    text-align: right;
+  }
+  .welcome h1 {
+    font-size: clamp(31px, 9.55vw, 53px);
+    margin: 11px 0 13px;
+  }
+  .welcome p {
+    font-size: 16px;
+    margin-bottom: 20px;
+  }
+  .welcome figure {
+    width: min(54vw, 28dvh);
+    align-self: center;
+  }
+  .welcome figcaption {
+    display: none;
+  }
+  .welcome .caption {
+    font-size: 12px;
+  }
+  .welcome .startRow .btn {
+    flex: 1;
+    gap: 6px;
+    font-size: 13px;
+    padding: 0 10px;
+  }
+  .welcomeNote {
+    margin-top: 11px;
+    font-size: 12px;
+  }
+  .welcome footer {
+    font-size: 13px;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 17px 0;
+  }
+}
+@media (max-width: 365px) {
+  .bar .mark b {
+    display: none;
+  }
+  .welcome .startRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (max-height: 630px) and (max-width: 760px) {
+  .welcome figure {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (max-height: 815px) {
+  .welcome header {
+    height: 76px;
+  }
+  .welcome main {
+    padding: 22px 0 26px;
+  }
+  .welcome footer {
+    padding-block: 19px;
+  }
+  .welcome figure {
+    width: min(43%, 66dvh);
+  }
+  .welcome h1 {
+    font-size: min(5.55vw, 10dvh);
+  }
+}
+@media (min-width: 761px) and (max-height: 670px) {
+  .welcome header {
+    height: 62px;
+  }
+  .welcome main {
+    padding-block: 12px;
+  }
+  .welcome h1 {
+    margin: 13px 0;
+  }
+  .welcome p {
+    font-size: 16px;
+    margin-bottom: 18px;
+  }
+  .welcome footer {
+    padding-block: 12px;
+  }
+  .welcome figure {
+    width: min(43%, 62dvh);
+  }
+}
+@media (max-width: 760px) and (max-height: 760px) {
+  .welcome figure {
+    width: min(43vw, 21dvh);
+  }
+  .welcome main {
+    padding-block: 12px;
+    gap: 8px;
+  }
+  .welcome h1 {
+    margin: 8px 0;
+  }
+  .welcome p {
+    font-size: 15px;
+    margin-bottom: 13px;
+  }
+}

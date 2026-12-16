@@ -15,14 +15,28 @@ export async function local(key, value) {
     tx.onabort = () => reject(tx.error)
   })
 }
-export async function api(endpoint, data, method = 'POST') {
-  const response = await fetch('/api/' + endpoint, {
+export const teamHost =
+  location.origin === 'https://foldmark.columbia-software-solutions.workers.dev'
+    ? 'https://foldmark-builder.columbia-software-solutions.workers.dev'
+    : ''
+export async function api(endpoint, data, method = 'POST', code = '') {
+  const response = await fetch(teamHost + '/api/' + endpoint, {
+    redirect: 'error',
+    credentials: 'omit',
+    cache: 'no-store',
     method: data ? method : 'GET',
-    headers: { 'X-Foldmark': 'studio', 'Content-Type': 'application/json' },
+    headers: {
+      ...(teamHost && code ? { 'X-Team-Code': code } : {}),
+      'X-Foldmark': 'studio',
+      'Content-Type': 'application/json',
+    },
     body: data && JSON.stringify(data),
     signal: AbortSignal.timeout(65000),
   })
   const result = await response.json()
-  if (!response.ok || result.error) throw Error(result.error || 'Could not reach the local server.')
+  if (!response.ok || result.error)
+    throw Object.assign(Error(result.error || 'Could not reach Builder.'), {
+      status: response.status,
+    })
   return result
 }
