@@ -7,3 +7,6 @@ dist/
 coverage/
 .test-export-*/
 pages-dist/
+*.mhtml
+*.mht
+qa-drafts/

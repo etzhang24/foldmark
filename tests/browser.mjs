@@ -32,7 +32,53 @@ try {
       ? "https://app.example/site-move-kit/"
       : hosted || "http://127.0.0.1:4408",
   );
+  await p.getByText("Open saved draft").waitFor();
+  assert.equal(
+    await p
+      .locator('a[href="https://www.columbiasoftwaresolutions.com/"]')
+      .count(),
+    2,
+  );
   if (hosted) {
+    await p.getByText("More options").click();
+    await p.getByText("Saved webpage").click();
+    const archive = [
+      'Content-Type: multipart/related; boundary="demo"',
+      "",
+      "--demo",
+      "Content-Type: text/html",
+      "Content-Location: https://sample.example/",
+      "Content-Transfer-Encoding: quoted-printable",
+      "",
+      '<html><head><link rel=3D"stylesheet" href=3D"cid:theme"></head><body><main><h1>Arts Council</h1><p>Music =26 Art</p></main></body></html>',
+      "--demo",
+      "Content-Type: text/css",
+      "Content-Location: cid:theme",
+      "Content-Transfer-Encoding: quoted-printable",
+      "",
+      "h1{color:rgb(21, 42, 63)}" + ".test{margin:0}".repeat(40),
+      "--demo--",
+    ].join("\r\n");
+    await p.locator("#archive").setInputFiles({
+      name: "page.mhtml",
+      mimeType: "multipart/related",
+      buffer: Buffer.from(archive),
+    });
+    await p.getByText(/Single-page preview/).waitFor();
+    await p.frameLocator("iframe").getByText("Music & Art").waitFor();
+    assert.equal(
+      await p
+        .frameLocator("iframe")
+        .locator("h1")
+        .evaluate((el) => getComputedStyle(el).color),
+      "rgb(21, 42, 63)",
+    );
+    await p.reload();
+  }
+  if (hosted) {
+    await p.getByRole("button", { name: "Import full site" }).click();
+    await p.getByRole("link", { name: "Open private importer" }).waitFor();
+    await p.getByRole("button", { name: "Try a URL directly" }).click();
     const address = p.getByLabel("Website address");
     await p.route("https://blocked.example/**", (route) => route.abort());
     await address.fill("blocked.example");

@@ -43,6 +43,7 @@ export function Canvas(props: Props) {
           site.origin + page.path,
           false,
           true,
+          site.styles,
         )
       : simple(site, page),
   );
@@ -149,6 +150,21 @@ export function Canvas(props: Props) {
           const anchor = target.closest("a"),
             image = target.closest("[data-move-image]");
           if (anchor) e.preventDefault();
+          if (anchor && !latest.current.editing && page.template) {
+            const u = new URL(anchor.href, site.origin);
+            if (
+              u.origin === site.origin &&
+              u.pathname + u.search === page.path &&
+              u.hash
+            ) {
+              const section = doc.getElementById(u.hash.slice(1));
+              if (section) {
+                anchor.closest("details")?.removeAttribute("open");
+                section.scrollIntoView();
+                return;
+              }
+            }
+          }
           if (target.closest("summary")) return;
           if (latest.current.editing) {
             if (image) {
@@ -166,6 +182,19 @@ export function Canvas(props: Props) {
                 target
                   .closest("section")
                   ?.querySelector(".bgImage img[data-move-image]");
+              if (!photo) {
+                for (const el of doc.elementsFromPoint(e.clientX, e.clientY)) {
+                  const bg = win.getComputedStyle(el).backgroundImage;
+                  if (!bg.includes("data:image/")) continue;
+                  const i = latest.current.page.images.findIndex((item) =>
+                    bg.includes(item.src),
+                  );
+                  if (i >= 0) {
+                    latest.current.onImage(i);
+                    return;
+                  }
+                }
+              }
               if (photo) {
                 latest.current.onImage(
                   Number(photo.getAttribute("data-move-image")),

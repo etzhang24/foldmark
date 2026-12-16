@@ -5,7 +5,7 @@ import type { Page } from "../src/model.ts";
 export { extract, wordpress } from "../shared/capture.ts";
 
 async function convert(data: Uint8Array) {
-  const out = await sharp(data, { limitInputPixels: 24000000 })
+  const out = await sharp(data, { limitInputPixels: 50000000 })
     .rotate()
     .resize({
       width: 1920,
@@ -23,7 +23,7 @@ export async function capture(
   progress: (msg: string) => void,
   limit = 50,
   client = reader(signal),
-  onPage?: (page: Page, origin: string) => void,
+  onPage?: (page: Page, origin: string, styles?: string[]) => void,
 ) {
   return crawl(value, signal, progress, limit, client, convert, onPage);
 }

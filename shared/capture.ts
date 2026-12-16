@@ -1,3 +1,4 @@
+import { stylesheets, type Sheet } from "./styles.ts";
 import { preserve } from "./layout.ts";
 import { load } from "cheerio";
 
@@ -58,10 +59,12 @@ export function extract(html: string, url: URL) {
       $("style").text(),
     ),
   };
+  const sheets: Sheet[] = [];
   const styled =
+    $('link[rel~="stylesheet"][href]').length > 0 ||
     $("meta[name=generator]").attr("content")?.includes("Wix") ||
-    ($("style").text().length > 500 && $("main,section").length > 0);
-  const original = styled ? preserve($, url, p) : null;
+    $("style").text().length > 500;
+  const original = styled ? preserve($, url, p, sheets) : null;
   $("script,style,template,noscript,[hidden],svg").remove();
   const all = new Set<string>();
   const files = new Set<string>();
@@ -115,7 +118,7 @@ export function extract(html: string, url: URL) {
   p.body = root.text().split(/\n+/).map(clean).filter(Boolean).join("\n\n");
   if (!p.body)
     p.issues.push("No readable text found. This page may need a manual copy.");
-  return { p, all, photos: original ?? photos, brand, files };
+  return { p, all, photos: original ?? photos, brand, files, sheets };
 }
 export function wordpress(xml: string) {
   const $ = load(xml, { xml: true });
@@ -166,9 +169,14 @@ export async function crawl(
   limit: number,
   client: ReturnType<typeof createReader>,
   convert: (data: Uint8Array, type: string) => Promise<string>,
-  onPage?: (page: Page, origin: string) => void,
+  onPage?: (page: Page, origin: string, styles?: string[]) => void,
 ) {
   const { read, files, rules } = client;
+  const { styles, attach, truncate } = stylesheets(read, signal);
+  let sent = 0;
+  let draftBytes = 0;
+  const encoded = (data: unknown) =>
+    new TextEncoder().encode(JSON.stringify(data)).length;
   const media = new Set<string>();
   let incomplete = false;
   const root = await read(new URL("/", address(value.trim())));
@@ -188,7 +196,10 @@ export async function crawl(
     if (existing) return existing;
     if (budget <= 0) throw Error("Image limit reached");
     const r = await read(u);
-    if (r.status !== 200 || !/^image\/(?:jpeg|png|webp|gif|avif)/i.test(r.type))
+    if (
+      r.status !== 200 ||
+      !/^image\/(?:jpeg|png|webp|gif|avif|svg\+xml)/i.test(r.type)
+    )
       throw Error("Unsupported photo");
     const result = await convert(r.data, r.type);
     const size = Math.ceil(result.split(",")[1].length * 0.75);
@@ -207,13 +218,22 @@ export async function crawl(
       : "";
   async function add(item: ReturnType<typeof extract>) {
     const { p, photos, all } = item;
+    await attach(p, item.sheets, photos, progress);
     item.files.forEach((file) => media.add(file));
     for (const path of all)
       if (queue.size < 10000) queue.add(path);
       else incomplete = true;
-    if (photos.length > 100)
-      p.issues.push("Review photos after the first 100.");
-    for (const img of photos.slice(0, 100)) {
+    const extra = photos.length > 100;
+    if (extra)
+      p.issues.push(
+        "The first 100 photos were imported automatically. Replace any missing photos below.",
+      );
+    for (const [i, img] of photos.entries()) {
+      signal.throwIfAborted();
+      if (i >= 100 && !cached.has(img.url.href)) {
+        p.images.push({ src: missingImage, alt: img.alt });
+        continue;
+      }
       if (!cached.has(img.url.href))
         progress(
           "Restoring photos · " +
@@ -235,8 +255,19 @@ export async function crawl(
       }
     }
     p.issues = [...new Set(p.issues)];
+    const bytes = encoded(p) + encoded(styles.slice(sent));
+    // Stop at a page boundary with room for baseline, sitemaps and metadata.
+    // A partial draft must still be downloadable and reopenable.
+    if (pages.size > 0 && draftBytes + bytes > 41000000) {
+      truncate(sent);
+      budget = 0;
+      incomplete = true;
+      return;
+    }
+    draftBytes += bytes;
     pages.set(p.path, p);
-    onPage?.(p, origin);
+    onPage?.(p, origin, styles.slice(sent));
+    sent = styles.length;
     budget -= JSON.stringify(p.body).length + JSON.stringify(p.links).length;
   }
   await add(first);
@@ -332,6 +363,7 @@ export async function crawl(
   }
   signal.throwIfAborted();
   const site = project(origin, [...pages.values()]);
+  site.styles = styles;
   site.robots = files.get(origin) || "";
   site.maps = maps;
   site.warnings = warnings;
@@ -341,6 +373,19 @@ export async function crawl(
     site.color = brand.color;
   if (brand.name) site.name = brand.name;
   site.files = [...media];
+  if (styles.some((item) => item.startsWith("@font-face{")))
+    warnings.push(
+      "Fonts were copied for preview. Confirm permission to host them before publishing.",
+    );
+  if (
+    pages.size &&
+    Array.from(pages.values()).some(
+      (p) => p.status !== 200 && p.strategy === "keep",
+    )
+  )
+    warnings.push(
+      "Some pages could not be read. Check each flagged address before switching.",
+    );
   site.incomplete = incomplete || queue.size > pages.size;
   if (queue.size > pages.size)
     warnings.push(
@@ -348,7 +393,10 @@ export async function crawl(
         pages.size +
         " of at least " +
         queue.size +
-        " addresses. Repeat with a higher limit before switching.",
+        " addresses. " +
+        (budget <= 0
+          ? "The draft reached its size limit. Save what came through and ask a volunteer to move the remaining content."
+          : "Repeat with a higher limit before switching."),
     );
   return site;
 }

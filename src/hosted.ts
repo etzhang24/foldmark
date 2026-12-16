@@ -89,7 +89,7 @@ export async function hosted(
   data: unknown,
   progress = (_s: string) => {},
   signal = new AbortController().signal,
-  onPage?: (p: Page, origin: string) => void,
+  onPage?: (p: Page, origin: string, styles?: string[]) => void,
 ): Promise<{ site?: Site; token?: string; file?: Blob }> {
   if (path === "capture") {
     const { wordpress, crawl } = await import("../shared/capture.ts");
@@ -102,7 +102,12 @@ export async function hosted(
       .parse(data);
     const origin = xml === undefined ? address(url.trim()).origin : "";
     const client = createReader(signal, (u, s) => {
-      if (u.origin !== origin && u.origin !== "https://static.wixstatic.com")
+      if (
+        u.origin !== origin &&
+        !/^https:\/\/(?:static\.wixstatic\.com|(?:images|file)\.squarespace-cdn\.com|(?:static\d*|assets)\.squarespace\.com|definitions\.sqspcdn\.com|i[0-3]\.wp\.com)$/.test(
+          u.origin,
+        )
+      )
         throw Error("External photo needs review.");
       return request(u, s);
     });

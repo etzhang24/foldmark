@@ -40,6 +40,7 @@ function Modal({
   );
 }
 const pages = import.meta.env.MODE === "pages";
+const cssHome = "https://www.columbiasoftwaresolutions.com/";
 const repo = "https://github.com/columbiasoftwaresolutions/site-move-kit";
 function PrivateImporter() {
   return (
@@ -52,13 +53,15 @@ function PrivateImporter() {
         Open private importer <ArrowUpRight />
       </a>
       <small>
-        Sign in to GitHub and enter the address again when Site Move Kit opens.
-        Uses your Codespaces quota. Stop the workspace when you finish.
+        Sign in to GitHub and enter your address when Site Move Kit opens. Usage
+        beyond your GitHub allowance may cost money. Stop the workspace when you
+        finish.
       </small>
     </div>
   );
 }
 function App() {
+  const [direct, setDirect] = useState(!pages);
   const [site, setSite] = useState<Site>(),
     [modal, setModal] = useState(""),
     [url, setUrl] = useState(""),
@@ -98,7 +101,11 @@ function App() {
     try {
       if (file && file.size > 55000000)
         throw Error("Please select a file smaller than 55 MB.");
-      if (file?.name.endsWith(".json")) {
+      if (file && /\.mhtml?$/i.test(file.name)) {
+        const { openArchive } = await import("./archive.ts");
+        const archive = await openArchive(file, controller.signal, setLoading);
+        if (!controller.signal.aborted) setSite(archive);
+      } else if (file?.name.endsWith(".json")) {
         const parsed = schema.safeParse(JSON.parse(await file.text()));
         if (!parsed.success) throw Error("Choose a saved .move.json project.");
         if (!controller.signal.aborted) setSite(parsed.data);
@@ -108,12 +115,13 @@ function App() {
           { url, limit, xml: await file?.text() },
           setLoading,
           controller.signal,
-          (page, origin) => {
+          (page, origin, styles) => {
             if (controller.signal.aborted) return;
             setSite((current) => {
               if (!current) {
                 const partial = project(origin, [page]);
                 partial.incomplete = true;
+                partial.styles = styles;
                 partial.warnings = [
                   "Import was interrupted. Retry before moving.",
                 ];
@@ -121,6 +129,7 @@ function App() {
               }
               return {
                 ...current,
+                styles: [...(current.styles || []), ...(styles || [])],
                 pages: [...current.pages, page],
                 baseline: [
                   ...current.baseline,
@@ -154,8 +163,20 @@ function App() {
         }
       }
     } catch (e) {
-      if (!controller.signal.aborted)
-        setError(e instanceof Error ? e.message : "Unable to open this site.");
+      if (!controller.signal.aborted) {
+        const message =
+          e instanceof Error ? e.message : "Unable to open this site.";
+        setError(message);
+        setSite((current) =>
+          current
+            ? {
+                ...current,
+                incomplete: true,
+                warnings: ["Import stopped. " + message],
+              }
+            : current,
+        );
+      }
     } finally {
       if (abort.current === controller) setLoading("");
     }
@@ -171,7 +192,14 @@ function App() {
             <img src={import.meta.env.BASE_URL + "van.svg"} alt="" />
             Site Move Kit
           </button>
-          <span className="credit">Columbia Software Solutions</span>
+          <a
+            className="credit"
+            href={cssHome}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Columbia Software Solutions
+          </a>
           <div className="spacer" />
           <button
             onClick={() => document.getElementById("Saved draft")?.click()}
@@ -194,6 +222,21 @@ function App() {
           update={setSite}
           leave={() => setModal("leave")}
           progress={loading}
+          stop={() => {
+            abort.current?.abort();
+            setLoading("");
+            setSite((current) =>
+              current
+                ? {
+                    ...current,
+                    incomplete: true,
+                    warnings: [
+                      "You stopped the import. Save this draft or start again for the full site.",
+                    ],
+                  }
+                : current,
+            );
+          }}
         />
       ) : (
         <main className="start">
@@ -222,41 +265,66 @@ function App() {
               </div>
             ) : (
               <>
-                <form
-                  className="entry"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    start();
-                  }}
-                >
-                  <Globe2 />
-                  <input
-                    type="text"
-                    aria-label="Website address"
-                    inputMode="url"
-                    autoCapitalize="none"
-                    autoComplete="url"
-                    placeholder="yourwebsite.org"
-                    required
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                  />
-                  <button className="primary">
-                    Preview my site <ArrowRight />
-                  </button>
-                </form>
+                {!direct ? (
+                  <div className="importChoices">
+                    <button
+                      className="primary"
+                      onClick={() => setModal("private")}
+                    >
+                      Import full site <ArrowRight />
+                    </button>
+                    <button
+                      className="outline"
+                      onClick={() => setModal("archive")}
+                    >
+                      <FileUp /> Preview one page
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    className="entry"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      start();
+                    }}
+                  >
+                    <Globe2 />
+                    <input
+                      type="text"
+                      aria-label="Website address"
+                      inputMode="url"
+                      autoCapitalize="none"
+                      autoComplete="url"
+                      placeholder="yourwebsite.org"
+                      required
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                    />
+                    <button className="primary">
+                      Preview my site <ArrowRight />
+                    </button>
+                  </form>
+                )}
                 {error && (
                   <div role="alert">
                     {error}
                     {pages && error.includes("private importer") && (
-                      <PrivateImporter />
+                      <>
+                        <PrivateImporter />
+                        <button
+                          className="outline"
+                          onClick={() => setModal("archive")}
+                        >
+                          Preview one saved page
+                        </button>
+                      </>
                     )}
                   </div>
                 )}
                 <div className="privacy">
                   <LockKeyhole />{" "}
                   {pages
-                    ? "Your live site won’t change. Some sites need GitHub to import."
+                    ? "Full imports use GitHub. Your live site stays untouched."
                     : "Your live site won’t change."}
                 </div>
                 <div className="choices">
@@ -289,22 +357,36 @@ function App() {
                           />
                         </button>
                       ))}
+                      <button onClick={() => setModal("archive")}>
+                        <FileUp /> Saved webpage
+                      </button>
                       {pages && (
-                        <button onClick={() => setModal("private")}>
-                          Private importer <ArrowUpRight />
+                        <button
+                          onClick={(e) => {
+                            e.currentTarget
+                              .closest("details")
+                              ?.removeAttribute("open");
+                            setDirect(!direct);
+                            setError("");
+                          }}
+                        >
+                          <Globe2 />
+                          {direct ? "Import options" : "Try a URL directly"}
                         </button>
                       )}
-                      <label>
-                        Page limit
-                        <select
-                          value={limit}
-                          onChange={(e) => setLimit(+e.target.value)}
-                        >
-                          {[50, 250, 2000].map((n) => (
-                            <option key={n}>{n}</option>
-                          ))}
-                        </select>
-                      </label>
+                      {direct && (
+                        <label>
+                          Page limit
+                          <select
+                            value={limit}
+                            onChange={(e) => setLimit(+e.target.value)}
+                          >
+                            {[50, 250, 2000].map((n) => (
+                              <option key={n}>{n}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                     </div>
                   </details>
                 </div>
@@ -317,7 +399,14 @@ function App() {
             alt="An open moving box packed with website pages"
           />
           <footer className="signature">
-            <span>Built for nonprofits by Columbia Software Solutions</span>
+            <a
+              className="builtBy"
+              href={cssHome}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Built for nonprofits by Columbia Software Solutions
+            </a>
             <a href={repo} target="_blank" rel="noopener noreferrer">
               Free &amp; open source ↗
             </a>
@@ -326,7 +415,39 @@ function App() {
       )}
       {modal && (
         <Modal close={() => setModal("")}>
-          {modal === "leave" ? (
+          {modal === "archive" ? (
+            <>
+              <h2>Preview a saved webpage</h2>
+              <p>
+                Open a public page in Chrome or Edge. Scroll down to load the
+                photos, then choose Save Page As and select Webpage, Single File
+                (.mhtml).
+              </p>
+              <p>
+                This reads only the saved file on your device. You can edit and
+                save a draft. Use the full importer for the rest of the site.
+              </p>
+              <button
+                className="primary"
+                onClick={() => document.getElementById("archive")?.click()}
+              >
+                Choose saved page <FileUp />
+              </button>
+              <input
+                hidden
+                type="file"
+                id="archive"
+                accept=".mhtml,.mht"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    setModal("");
+                    start(f);
+                  }
+                }}
+              />
+            </>
+          ) : modal === "leave" ? (
             <>
               <h2>Leave this draft?</h2>
               <p>
@@ -362,10 +483,24 @@ function App() {
             <>
               <h2>Import through GitHub</h2>
               <p>
-                Use a private GitHub Codespace for websites that block browser
-                imports. Keep the forwarded port private.
+                Most sites block a browser from copying their pages. GitHub can
+                run the importer in a private workspace called a Codespace.
               </p>
               <PrivateImporter />
+              <p>
+                Choose Create codespace. If the app doesn’t open, select Ports,
+                then open Site Move Kit (4173) in your browser. Keep the port
+                private.
+              </p>
+              <button
+                onClick={() => {
+                  setDirect(true);
+                  setModal("");
+                  setError("");
+                }}
+              >
+                Try a URL directly <ArrowRight />
+              </button>
             </>
           ) : modal === "about" ? (
             <>

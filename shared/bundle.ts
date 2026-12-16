@@ -110,6 +110,7 @@ export function bundle(s: Site, templates: Record<string, string>) {
       ]),
     ),
   );
+  write("migration/styles.json", s.styles ?? []);
   write("content/site.json", {
     name: s.name,
     color: s.color,

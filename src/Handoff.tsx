@@ -110,8 +110,9 @@ export function Handoff({
         <h2>{demo ? "Sample site files" : "For your domain owner"}</h2>
         {s.incomplete ? (
           <p className="notice">
-            This import stopped early. Start again with a higher page limit or
-            ask a volunteer for help before exporting.
+            {s.savedPage
+              ? "This preview contains one saved page. Import the whole website to unlock handoff."
+              : "The import is incomplete. Keep the draft for review and finish importing before you switch."}
           </p>
         ) : !s.name.trim() ? (
           <p>Add an organization name under Style first.</p>

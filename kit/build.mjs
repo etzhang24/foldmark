@@ -14,6 +14,9 @@ const site = json("content/site.json"),
   map = json("migration/routes.json");
 const baseline = json("baseline/pages.json");
 const layouts = json("migration/layouts.json");
+const styles = existsSync("migration/styles.json")
+  ? json("migration/styles.json")
+  : [];
 const cms = json(".pages.yml");
 const live = process.argv.includes("--live");
 const host = new URL(map.origin).hostname;
@@ -137,6 +140,8 @@ for (const p of pages.values()) {
       map.origin,
       map.origin + p.path,
       live,
+      false,
+      styles,
     );
     writeFileSync("dist" + routes[p.path].file, html);
     continue;

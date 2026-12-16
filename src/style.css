@@ -901,8 +901,114 @@ label {
 }
 @media (max-width: 560px) {
   .bar .outline span,
-  .signature a,
+  .signature a:not(.builtBy),
   .bar button:not(.outline) svg {
+    display: none;
+  }
+}
+
+.signature a:hover,
+.bar .credit:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--blue);
+}
+.studioBar .compare {
+  color: var(--ink);
+  padding: 8px;
+  white-space: nowrap;
+}
+.studioBar .compare:hover {
+  color: var(--blue);
+}
+.importStatus,
+.reading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 0;
+  padding: 4px 14px;
+  margin: 0;
+  border-radius: 0;
+  font-size: 13px;
+}
+.importStatus button,
+.reading button {
+  padding: 5px 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  flex: none;
+}
+.importStatus span,
+.reading span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.importSummary {
+  background: #f0f4fc;
+  padding: 16px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.importSummary p {
+  margin-top: 6px;
+}
+.importSummary a {
+  display: flex;
+  overflow-wrap: anywhere;
+  justify-content: space-between;
+}
+.importSummary summary {
+  padding-left: 0;
+}
+@media (max-width: 900px) {
+  .studioBar .compare {
+    display: none;
+  }
+}
+
+.importChoices {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.importChoices button {
+  font-size: 16px;
+  padding: 16px 23px;
+  border-radius: 6px;
+  letter-spacing: -0.02em;
+  justify-content: center;
+}
+.importChoices .outline {
+  border-color: var(--ink);
+  background: transparent;
+}
+.importChoices .outline:hover {
+  background: #fff;
+}
+@media (max-width: 1050px) {
+  .importChoices {
+    gap: 9px;
+  }
+  .importChoices button {
+    font-size: 14px;
+    padding: 14px 12px;
+    gap: 7px;
+  }
+}
+@media (max-width: 560px) {
+  .importChoices button {
+    flex: 1;
+    padding: 14px 5px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 360px) {
+  .importChoices button svg {
     display: none;
   }
 }

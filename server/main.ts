@@ -27,7 +27,7 @@ createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
   );
   if (!hosts.has(req.headers.host || "")) {
     res.writeHead(403).end();
@@ -82,7 +82,7 @@ createServer(async (req, res) => {
               (message) => send({ message }),
               [50, 250, 2000].includes(input.limit) ? input.limit : 50,
               undefined,
-              (page, origin) => send({ page, origin }),
+              (page, origin, styles) => send({ page, origin, styles }),
             );
         const parsed = schema.safeParse(result);
         if (!parsed.success || JSON.stringify(parsed.data).length > 52000000)

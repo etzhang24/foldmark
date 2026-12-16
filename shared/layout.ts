@@ -1,11 +1,29 @@
+import { staticWidgets } from "./widgets.ts";
+import { collectStyles, inlineArt, layoutNames, type Sheet } from "./styles.ts";
 import type { CheerioAPI } from "cheerio";
 import type { AnyNode } from "domhandler";
-import { localCss, type Layout } from "../kit/render.ts";
+import { type Layout } from "../kit/render.ts";
 import type { Page } from "../src/model.ts";
 
 export function imageSource($: CheerioAPI, node: AnyNode) {
   const img = $(node);
-  const source = img.attr("data-src") || img.attr("src");
+  const candidates = (
+    img.attr("data-srcset") ||
+    img.attr("srcset") ||
+    img.closest("picture").find("source[srcset]").first().attr("srcset") ||
+    ""
+  )
+    .split(",")
+    .map((item) => item.trim().split(/\s+/))
+    .filter(([u]) => u && !u.startsWith("data:"))
+    .sort((a, b) => parseFloat(b[1]) - parseFloat(a[1]));
+  const source =
+    img.attr("data-lazy-src") ||
+    img.attr("data-original") ||
+    img.attr("data-src") ||
+    img.attr("data-image") ||
+    candidates[0]?.[0] ||
+    img.attr("src");
   const raw = img.closest("[data-image-info]").attr("data-image-info");
   if (raw) {
     try {
@@ -28,19 +46,24 @@ export function imageSource($: CheerioAPI, node: AnyNode) {
     "$1",
   );
 }
-export function preserve($: CheerioAPI, url: URL, p: Page) {
+export function preserve(
+  $: CheerioAPI,
+  url: URL,
+  p: Page,
+  sheets: Sheet[] = [],
+) {
   const layout: Layout = {
     bodyClass: $("body").attr("class") || "",
-    css: localCss(
-      $("style")
-        .map((_, s) => $(s).text())
-        .get()
-        .join("\n"),
-    ),
+    css: "",
+    bodyId: $("body").attr("id"),
+    htmlClass: $("html").attr("class"),
+    lang: $("html").attr("lang"),
+    dir: $("html").attr("dir"),
     tokens: [],
   };
   adaptWidgets($, p);
   restoreNavigation($);
+  staticWidgets($, p, url);
   const images: { url: URL; alt: string }[] = [];
   p.links = [];
   p.copy = [];
@@ -62,12 +85,13 @@ export function preserve($: CheerioAPI, url: URL, p: Page) {
     const el = $(node);
     const tag = node.name;
     if (
-      /^(script|style|template|iframe|noscript|object|embed|foreignObject|canvas|source|video|audio|form|textarea|select|input)$/i.test(
+      /^(script|style|template|iframe|noscript|object|embed|foreignObject|title|canvas|source|video|audio|form|textarea|select|input)$/i.test(
         tag,
       )
     )
       return;
     let index: number | undefined;
+
     if (tag === "img") {
       const src = imageSource($, node);
       if (src && URL.canParse(src, url)) {
@@ -81,6 +105,18 @@ export function preserve($: CheerioAPI, url: URL, p: Page) {
       const href = el.attr("href");
       if (href && URL.canParse(href, url)) {
         const u = new URL(href, url);
+
+        if (u.protocol === "tel:" || u.protocol === "mailto:") {
+          const clean = u.href.replace(
+            /\s/g,
+            u.protocol === "tel:" ? "" : "%20",
+          );
+          if (clean.split(":").slice(1).join("").length) u.href = clean;
+          else {
+            u.href = "https://contact.invalid/" + p.links.length;
+            p.issues.push("Restore the missing contact address.");
+          }
+        }
         if (
           /^(https?|tel|mailto):$/.test(u.protocol) &&
           !u.username &&
@@ -113,12 +149,25 @@ export function preserve($: CheerioAPI, url: URL, p: Page) {
           v.length < 50000,
       ),
     );
+
     layout.tokens.push({ tag, attrs, index });
     for (const child of node.children) walk(child, depth + 1);
     if (!["img", "br", "hr"].includes(tag))
       layout.tokens.push({ tag, closing: true });
   }
   for (const child of $("body").contents().toArray()) walk(child, 0);
+  // Allocate every actual image slot before decorative backgrounds, even
+  // when a background occurs earlier in document order.
+  for (const { attrs } of layout.tokens)
+    if (attrs?.style) attrs.style = inlineArt(attrs.style, url, images);
+  layout.css = inlineArt(
+    collectStyles($, url, sheets),
+    url,
+    images,
+    layoutNames(layout),
+  );
+  layout.bodyStyle = inlineArt($("body").attr("style") || "", url, images);
+  layout.htmlStyle = inlineArt($("html").attr("style") || "", url, images);
   p.template = layout;
   if (
     $("input,form,iframe,video,audio,[data-hook*=donation],[class*=donation i]")
@@ -208,10 +257,15 @@ function adaptWidgets($: CheerioAPI, p: Page) {
           ),
         );
     } else {
-      $(el).remove();
-      p.issues.push(
-        "A video player needs a direct link. Check the original page.",
-      );
+      $(el)
+        .empty()
+        .append(
+          $('<a class="move-watch">▶ Watch video</a>').attr(
+            "href",
+            "https://media.invalid/video-" + encodeURIComponent(id),
+          ),
+        );
+      p.issues.push("Add the address for this video.");
     }
   });
   // Wix HTML embeds can be empty until a scroll triggers the runtime.

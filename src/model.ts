@@ -26,6 +26,15 @@ export const pageSchema = z.object({
     .object({
       css: z.string(),
       bodyClass: z.string(),
+      bodyId: z.string().optional(),
+      htmlClass: z.string().optional(),
+      lang: z.string().optional(),
+      bodyStyle: z.string().optional(),
+      htmlStyle: z.string().optional(),
+      dir: z.string().optional(),
+      backgrounds: z
+        .record(z.string().regex(/^\d+$/), z.number().int().nonnegative())
+        .optional(),
       tokens: z.array(
         z.object({
           tag: z.string(),
@@ -48,7 +57,7 @@ export const pageSchema = z.object({
   h1: text,
   post: z.boolean(),
   body: text,
-  images: z.array(z.object({ src: photo, alt: text })).max(100),
+  images: z.array(z.object({ src: photo, alt: text })).max(4001),
   links: z.array(z.object({ label: text, url: linkURL })),
   issues: z.array(text),
   strategy: z.enum(["keep", "redirect", "drop"]),
@@ -61,7 +70,9 @@ export const schema = z
   .object({
     version: z.literal(1),
     incomplete: z.boolean(),
-    files: z.array(text),
+    savedPage: path.optional(),
+    files: z.array(path),
+    styles: z.array(z.string()).max(120).optional(),
     origin: web.refine(
       (s) => URL.canParse(s) && new URL(s).origin === s && !new URL(s).port,
     ),
@@ -142,6 +153,8 @@ export function project(origin: string, pages: Page[]): Site {
   };
 }
 export function linkIssue(s: Site, l: Page["links"][number]) {
+  if (l.url.startsWith("https://form.invalid/"))
+    return "Add the address for this form.";
   if (l.url === "https://giving.invalid/")
     return "Add your organization’s secure donation link.";
   if (URL.canParse(l.url) && new URL(l.url).hostname.endsWith(".invalid"))
@@ -171,10 +184,14 @@ export function concerns(s: Site, p: Page) {
       ? []
       : ["Choose a page to send visitors to."];
   const errors = [];
-  p.images.forEach((photo, i) => {
-    if (photo.src === missingImage)
-      errors.push("Replace missing photo " + (i + 1) + " in Photos.");
-  });
+  const missing = p.images.filter((photo) => photo.src === missingImage).length;
+  if (missing)
+    errors.push(
+      "Replace " +
+        missing +
+        " missing " +
+        (missing === 1 ? "photo." : "photos."),
+    );
   if (
     !p.h1.trim() ||
     !p.title.trim() ||
@@ -182,6 +199,14 @@ export function concerns(s: Site, p: Page) {
   )
     errors.push(
       "Add a heading, search title and content, or choose another destination.",
+    );
+  if (
+    p.template?.tokens.some(
+      (t) => t.tag === "img" && t.index !== undefined && !p.images[t.index],
+    )
+  )
+    errors.push(
+      "An image could not be saved. Reimport this page before publishing.",
     );
   if (p.links.some((l) => linkIssue(s, l)))
     errors.push(

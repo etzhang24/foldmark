@@ -102,7 +102,7 @@ export async function call(
   data: unknown,
   onProgress?: (s: string) => void,
   signal?: AbortSignal,
-  onPage?: (page: Page, origin: string) => void,
+  onPage?: (page: Page, origin: string, styles?: string[]) => void,
 ) {
   if (import.meta.env.MODE === "pages") {
     const { hosted } = await import("./hosted.ts");
@@ -129,7 +129,8 @@ export async function call(
       if (i === lines.length - 1) break;
       const result = JSON.parse(pending.join(""));
       pending.length = 0;
-      if (result.page) onPage?.(pageSchema.parse(result.page), result.origin);
+      if (result.page)
+        onPage?.(pageSchema.parse(result.page), result.origin, result.styles);
       if (result.error) throw Error(result.error);
       if (result.message) onProgress?.(result.message);
       if (result.site) return { site: schema.parse(result.site) };

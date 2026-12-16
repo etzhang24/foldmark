@@ -20,6 +20,7 @@ import {
   Settings2,
 } from "lucide-react";
 import {
+  missingImage,
   linkIssue,
   concerns,
   sampleOrigin,
@@ -189,7 +190,8 @@ export function Workspace({
   update,
   leave,
   progress,
-}: Props & { leave: () => void; progress: string }) {
+  stop,
+}: Props & { leave: () => void; progress: string; stop: () => void }) {
   const [index, setIndex] = useState(0),
     [panel, setPanel] = useState<Panel>(""),
     [sub, setSub] = useState(0),
@@ -208,6 +210,7 @@ export function Workspace({
     scroll = useRef(0);
   const p = s.pages[index] ?? s.pages[0],
     demo = s.origin === sampleOrigin;
+  const original = s.origin + (s.savedPage ?? p.path);
   const kept = s.pages.filter((t) => t.strategy === "keep");
   const problems = s.pages.map((t) => concerns(s, t));
   const pending = problems.flatMap((v, i) => (v.length ? [i] : []));
@@ -308,7 +311,9 @@ export function Workspace({
         </button>
         <button className="picker" onClick={() => open("Pages")}>
           <span>{name(p)}</span>
-          <small>{s.pages.length} pages</small>
+          <small>
+            {s.pages.length} {s.pages.length === 1 ? "page" : "pages"}
+          </small>
           <ChevronDown />
         </button>
         <button
@@ -319,6 +324,18 @@ export function Workspace({
           <Settings2 />
           <span className="toolbarLabel">Settings</span>
         </button>
+        {!demo && (
+          <a
+            href={original}
+            className="compare"
+            aria-label="Compare with original"
+            title="Compare with original"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <ExternalLink /> <span className="toolbarLabel">Original</span>
+          </a>
+        )}
         <div className="spacer" />
         <div className="modes">
           {["Edit", "Browse"].map((mode, i) => (
@@ -371,13 +388,20 @@ export function Workspace({
         </button>
       </header>
       {!progress && s.incomplete && (
-        <div className="reading" role="alert">
-          Partial draft · {s.warnings.at(-1) || "This import did not finish."}
+        <div className="importStatus" role="alert">
+          <span>
+            {s.savedPage ? "Single-page preview" : "Partial draft"} ·{" "}
+            {s.warnings.at(-1) || "The import stopped early."}
+          </span>
+          <button onClick={() => open("Review")}>
+            Details <ChevronRight />
+          </button>
         </div>
       )}
       {progress && (
         <div className="reading" role="status">
-          Importing the rest of your site · {progress}
+          <span>Importing · {progress}</span>
+          <button onClick={stop}>Stop here</button>
         </div>
       )}
       {p.strategy === "keep" ? (
@@ -525,6 +549,45 @@ export function Workspace({
                 redirects ·{" "}
                 {s.pages.filter((v) => v.strategy === "drop").length} retired
               </p>
+              {!demo && (
+                <div className="importSummary">
+                  <b>What came through</b>
+                  <p>
+                    {kept.filter((v) => v.template).length} pages with original
+                    layouts ·{" "}
+                    {kept.reduce(
+                      (n, v) =>
+                        n +
+                        v.images.filter((img) => img.src !== missingImage)
+                          .length,
+                      0,
+                    )}{" "}
+                    saved images
+                  </p>
+                  <p>
+                    Compare each page with the original. Check menus, slideshows
+                    and videos. Forms and payments need a working destination.
+                  </p>
+                  {s.files.length > 0 && (
+                    <details>
+                      <summary>
+                        {s.files.length} linked files to move separately
+                      </summary>
+                      {s.files.map((file) => (
+                        <a
+                          target="_blank"
+                          rel="noreferrer"
+                          key={file}
+                          href={s.origin + file}
+                        >
+                          {file}
+                          <ExternalLink />
+                        </a>
+                      ))}
+                    </details>
+                  )}
+                </div>
+              )}
               {s.warnings.map((w, i) => (
                 <p className="notice" key={i}>
                   {w}
@@ -539,7 +602,12 @@ export function Workspace({
                 <button key={i} className="row" onClick={() => choose(i, true)}>
                   <span>
                     {name(s.pages[i])}
-                    <small>{problems[i].join(" ")}</small>
+                    <small>
+                      {problems[i][0]}{" "}
+                      {problems[i].length > 1
+                        ? "+" + (problems[i].length - 1) + " more"
+                        : ""}
+                    </small>
                   </span>
                   <ChevronRight />
                 </button>
@@ -557,9 +625,40 @@ export function Workspace({
             <>
               <p>{p.path}</p>
               {!demo && (
-                <a target="_blank" rel="noreferrer" href={s.origin + p.path}>
+                <a target="_blank" rel="noreferrer" href={original}>
                   See original <ExternalLink />
                 </a>
+              )}
+              {p.images.map(
+                (photo, i) =>
+                  photo.src === missingImage && (
+                    <button
+                      className="row"
+                      key={"photo" + i}
+                      onClick={() => open("Photo", i)}
+                    >
+                      Replace missing photo {i + 1}{" "}
+                      {photo.alt && " · " + photo.alt.slice(0, 42)}
+                      <ChevronRight />
+                    </button>
+                  ),
+              )}
+              {p.links.map(
+                (item, i) =>
+                  item.url.includes(".invalid/") &&
+                  item.url !== "https://giving.invalid/" && (
+                    <button
+                      key={i}
+                      className="row"
+                      onClick={() => open("Link", i)}
+                    >
+                      <span>
+                        Connect {item.label}
+                        <small>{linkIssue(s, item)}</small>
+                      </span>
+                      <ArrowRight />
+                    </button>
+                  ),
               )}
               {p.links.some((l) => l.url === "https://giving.invalid/") && (
                 <button
