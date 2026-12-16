@@ -1,0 +1,34 @@
+# Site Move Kit
+
+Preview a nonprofit website, edit a copy and give a volunteer a checked project for the organization's own hosting. This local pilot runs on one computer. It never changes DNS, creates accounts, collects old passwords or publishes a site.
+
+## Try it
+
+Install [Node.js](https://nodejs.org/) 24.14 or newer. On macOS, double-click **Open Site Move Kit.command** from a trusted checkout. For other systems, run these commands in the project folder.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [Site Move Kit](http://127.0.0.1:4173). Keep the terminal open while you work. Press Control+C to stop. Use the exact loopback address shown above.
+
+1. Choose **Try a sample site**. Select **Try an AI suggestion** to review a fictional photo description. Apply it or dismiss it. Check the sample giving link reminder, mark the page checked and choose **Handoff** to download the example.
+2. For your own project, enter the homepage address or choose **More options → WordPress XML**. Use only content you have permission to move. The crawler reads public pages and images. The old website and asset hosts see ordinary requests from your computer.
+3. Choose **Style** for colors and branding. Select a heading or image to edit it. **Review** lists missing content, special links, forms and addresses that need attention. Keep the old site running. Check actual donation and registration destinations before signing off.
+4. **Save draft** downloads a local project. Reopen it from **More options → Saved draft**. There is no autosave or share server. Use a private channel to share files. **Handoff** lets you print a summary even before review is complete.
+5. For a real site, the domain administrator adds the displayed TXT record. Some providers append the zone automatically. For example, enter only _site-move.www if the provider appends example.org. Use the same computer and OS account to verify and download. The local ownership key lives at ~/.site-move-kit/secret. Keep it private. Remove the TXT record once the project has been delivered.
+
+## What the volunteer gets
+
+Unzip the bundle into a fresh, private directory. Read HANDOFF.md before connecting anything. It includes the original page metadata and sitemaps, an address inventory, editable JSON, mirrored photos, Pages CMS configuration, a Cloudflare Worker and a static page generator. Only the public output directory belongs in the asset binding. Keep source and backups private.
+
+Run npm install and npm run build in that directory. The build exercises the Worker router against local HTML and checks content fields and captured routes. It reports changed titles and descriptions. Run npm run preview to check the generated site locally before connecting your accounts. The preview build blocks indexing. Use npm run live only with owner approval. Follow HANDOFF.md for deployment and rollback. Run npm run verify to check real HTTPS responses after the switch. Verify both the www and bare host manually if you use both. One project serves one hostname.
+
+## Limits of this pilot
+
+- Designed for small public sites with readable HTML. No script rendering, .wpress archive reader or authenticated import. WordPress XML imports published pages and posts and needs manual media review. Large or dynamic Wix and Squarespace sites may need a separate migration.
+- The starter layout extracts plain text and groups links. It does not reproduce source layouts, rich text, anchor targets, scripts, forms, embeds, member areas, donations or payment processing. Replace these with working links. Rehome linked PDFs separately. Check rights, accessibility, tracking and search metadata before launch. Ranking and complete URL discovery are never guaranteed.
+- A capture reads the homepage and follows same-origin links and sitemap entries. Choose 50, 250 or 2,000 pages. The local crawler uses public IPv4, checks robots rules, spaces requests, limits each response to 4 MB and imports up to ten photos per page. A roughly 20 MB content budget and sitemap limits bound imports. Partial imports cannot be exported. A WordPress import allows up to 4,001 rows including ID aliases. Draft files must fit in 55 MB.
+- The TXT gate is a guardrail in local software, not a hosted authorization service. Never expose this server on the internet. Accounts, editor invitations, deployment and domain cutover require a volunteer. Live provider integration has not been certified. Test private builds and recovery before moving a real site.
+- No API key, telemetry or inference bill. See [AI options](AI.md) and [contributing](CONTRIBUTING.md). MIT covers this code, not imported content, names or third-party assets. Geist fonts are distributed under the SIL Open Font License.

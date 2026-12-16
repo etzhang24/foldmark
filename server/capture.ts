@@ -1,0 +1,321 @@
+import { load } from "cheerio";
+import sharp from "sharp";
+import { blank, project, type Page, type Site } from "../src/model.ts";
+import { address, reader } from "./network.ts";
+
+const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+function resolveUrl(raw: string | undefined, base: URL) {
+  if (!raw || raw.startsWith("#")) return;
+  try {
+    return address(new URL(raw, base).href);
+  } catch {
+    return;
+  }
+}
+function route(u: URL) {
+  return u.pathname + u.search;
+}
+const isFile =
+  /\.(?:pdf|zip|png|jpe?g|mp[34]|gif|svg|webp|xlsx?|docx?|css|js|xml|ico|woff2?)$/i;
+export function extract(html: string, url: URL) {
+  const $ = load(html);
+  const meta = (name: string) =>
+    $('meta[name="' + name + '"],meta[property="' + name + '"]')
+      .first()
+      .attr("content") || "";
+  const p = blank(route(url));
+  p.title = clean($("title").first().text());
+  p.description = meta("description");
+  p.canonical = $("link[rel=canonical]").attr("href") || "";
+  p.robots = meta("robots");
+  p.ogImage = meta("og:image");
+  p.ogTitle = meta("og:title");
+  p.post = meta("og:type") === "article" || $("body.single-post").length > 0;
+  p.h1 = clean($("h1").first().text()) || p.title;
+  p.title ||= p.h1;
+  const brand = {
+    name: meta("og:site_name"),
+    logo: resolveUrl(
+      $("header img, img.custom-logo").first().attr("src") ||
+        $("link[rel=icon]").first().attr("href"),
+      url,
+    ),
+    color:
+      meta("theme-color") ||
+      $("style")
+        .text()
+        .match(
+          /(?:--(?:primary|brand)[^:]*|background-color):\s*(#[\da-f]{6})\b/i,
+        )?.[1],
+    serif: /font-family:[^;}]*\b(georgia|times new roman|,\s*serif)/i.test(
+      $("style").text(),
+    ),
+  };
+  $("script,style,template,noscript,[hidden],svg").remove();
+  const all = new Set<string>();
+  const files = new Set<string>();
+  if ($("form,iframe,video,audio,object").length)
+    p.issues.push("Forms or embedded media need a replacement link.");
+  if ($('[href^="mailto:"],[href^="tel:"]').length)
+    p.issues.push("Copy email and phone details into the page text.");
+  $("a[href]").each((_, a) => {
+    const u = resolveUrl($(a).attr("href"), url);
+    if (!u) return;
+    u.hash = "";
+    if (u.origin === url.origin && isFile.test(u.pathname)) files.add(route(u));
+    if (
+      u.origin === url.origin &&
+      !isFile.test(u.pathname) &&
+      (!u.search || /^\?(?:p|page_id)=\d+$/.test(u.search))
+    )
+      all.add(route(u));
+  });
+  if (p.path !== "/") $("nav,body>header,body>footer").remove();
+  $("a[href]").each((_, a) => {
+    const u = resolveUrl($(a).attr("href"), url);
+    if (!u || u.href === url.href || p.links.some((l) => l.url === u.href))
+      return;
+    p.links.push({
+      label: clean($(a).text()) || $(a).attr("aria-label") || u.hostname,
+      url: u.href,
+    });
+  });
+  $("nav,body>header,body>footer,form").remove();
+  const root = $("main,[role=main]").first().length
+    ? $("main,[role=main]").first()
+    : $("body");
+  const photos: { url: URL; alt: string }[] = [];
+  root.find("img").each((_, a) => {
+    const u = resolveUrl($(a).attr("data-src") || $(a).attr("src"), url);
+    if (u) photos.push({ url: u, alt: $(a).attr("alt") || "" });
+    else p.issues.push("Add the missing photo manually.");
+  });
+  root.find("h1").first().remove();
+  root.find("br").replaceWith("\n");
+  root.find("p,div,li,h1,h2,h3,h4,h5,section,blockquote,tr").each((_, a) => {
+    $(a).before("\n\n").after("\n\n");
+  });
+  p.body = root.text().split(/\n+/).map(clean).filter(Boolean).join("\n\n");
+  if (!p.body)
+    p.issues.push("No readable text found. This page may need a manual copy.");
+  return { p, all, photos, brand, files };
+}
+export function wordpress(xml: string) {
+  const $ = load(xml, { xml: true });
+  const channel = $("channel").first();
+  const origin = address(channel.children("link").first().text()).origin;
+  const pages = new Map<string, Page>();
+  const media = new Set<string>();
+  channel.children("item").each((_, item) => {
+    const field = (name: string) =>
+      $(item).children(name.replace(":", "\\:")).first().text();
+    const kind = field("wp:post_type");
+    if (!["page", "post"].includes(kind) || field("wp:status") !== "publish")
+      return;
+    const u = resolveUrl(field("link"), new URL(origin));
+    if (!u || u.origin !== origin) return;
+    const { p, photos, files } = extract(field("content:encoded"), u);
+    files.forEach((file) => media.add(file));
+    if (p.h1 && p.h1 !== field("title")) p.body = p.h1 + "\n\n" + p.body;
+    p.h1 = p.title = field("title");
+    p.post = kind === "post";
+    if (photos.length)
+      p.issues.push("Add photos from the WordPress media library.");
+    pages.set(p.path, p);
+    const id = field("wp:post_id");
+    if (/^\d+$/.test(id) && !u.search)
+      pages.set("/?" + (p.post ? "p" : "page_id") + "=" + id, {
+        ...blank("/?" + (p.post ? "p" : "page_id") + "=" + id),
+        strategy: "redirect",
+        destination: p.path,
+      });
+  });
+  if (!pages.size)
+    throw Error("No published pages or posts found in the WordPress XML.");
+  const home = pages.get("/") || blank("/");
+  pages.delete("/");
+  const site = project(origin, [home, ...pages.values()]);
+  site.files = [...media];
+  site.name = channel.children("title").first().text() || site.name;
+  site.warnings.push(
+    "WordPress XML includes published text only. Check the homepage, shortcodes, photos and any missing addresses.",
+  );
+  return site;
+}
+export async function capture(
+  value: string,
+  signal: AbortSignal,
+  progress: (msg: string) => void,
+  limit = 50,
+  client = reader(signal),
+) {
+  const { read, files, rules } = client;
+  const media = new Set<string>();
+  let incomplete = false;
+  const root = await read(new URL("/", address(value.trim())));
+  if (root.status !== 200 || !root.type.includes("html"))
+    throw Error(
+      "Cannot read the homepage. Check the address or try a WordPress export.",
+    );
+  const origin = root.url.origin;
+  const pages = new Map<string, Page>(),
+    queue = new Set(["/"]);
+  const warnings: string[] = [],
+    maps: Site["maps"] = [];
+  let budget = 20000000;
+  async function photo(u: URL) {
+    if (budget <= 0) throw Error("Image limit reached");
+    const r = await read(u);
+    if (r.status !== 200 || !/^image\/(?:jpeg|png|webp|gif|avif)/i.test(r.type))
+      throw Error("Unsupported photo");
+    const out = await sharp(r.data, { limitInputPixels: 24000000 })
+      .rotate()
+      .resize({
+        width: 1440,
+        height: 1440,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 78 })
+      .toBuffer();
+    if (out.length > 1800000) throw Error("Photo too large");
+    budget -= out.length;
+    return "data:image/webp;base64," + out.toString("base64");
+  }
+  const first = extract(root.data.toString(), root.url);
+  const landing = first.p.path;
+  first.p.path = "/";
+  const brand = first.brand;
+  const logo = brand.logo ? await photo(brand.logo).catch(() => "") : "";
+  async function add(item: ReturnType<typeof extract>) {
+    const { p, photos, all } = item;
+    item.files.forEach((file) => media.add(file));
+    for (const path of all)
+      if (queue.size < 10000) queue.add(path);
+      else incomplete = true;
+    if (photos.length > 10)
+      p.issues.push("Only the first ten photos were imported.");
+    for (const img of photos.slice(0, 10)) {
+      try {
+        p.images.push({ src: await photo(img.url), alt: img.alt });
+      } catch {
+        p.issues.push("A photo could not be imported. Check the original.");
+      }
+    }
+    p.issues = [...new Set(p.issues)];
+    pages.set(p.path, p);
+    budget -= JSON.stringify(p.body).length + JSON.stringify(p.links).length;
+  }
+  await add(first);
+  if (landing !== "/") {
+    queue.add(landing);
+    pages.set(landing, {
+      ...blank(landing),
+      strategy: "redirect",
+      destination: "/",
+    });
+  }
+  progress("Reading the list of pages…");
+  const sitemapUrls = new Set(rules.get(origin)?.getSitemaps() || []);
+  if (!sitemapUrls.size) sitemapUrls.add(origin + "/sitemap.xml");
+  let xmlSize = 0;
+  for (const entry of sitemapUrls) {
+    if (maps.length >= 30 || xmlSize > 6000000) {
+      incomplete = true;
+      warnings.push("Some sitemap files were skipped.");
+      break;
+    }
+    const u = resolveUrl(entry, new URL(origin));
+    if (!u || u.origin !== origin) {
+      warnings.push("A sitemap on another domain was skipped.");
+      continue;
+    }
+    try {
+      const r = await read(u);
+      if (r.status !== 200) throw Error();
+      const xml = r.data.toString(),
+        $ = load(xml, { xml: true });
+      if (!$("urlset,sitemapindex").length) throw Error();
+      const locs = $("url > loc,sitemap > loc");
+      maps.push({ xml, url: u.href, count: locs.length });
+      xmlSize += xml.length;
+      if (locs.length >= 10000)
+        warnings.push("A sitemap may be capped at 10,000 addresses.");
+      locs.each((_, el) => {
+        const loc = resolveUrl($(el).text().trim(), u);
+        if (!loc || loc.origin !== origin) return;
+        if ($(el).parent().is("sitemap")) {
+          if (sitemapUrls.size < 100) sitemapUrls.add(loc.href);
+          else incomplete = true;
+        } else if (queue.size < 10000) queue.add(route(loc));
+        else incomplete = true;
+      });
+    } catch {
+      if (rules.get(origin)?.getSitemaps().length || maps.length)
+        incomplete = true;
+      warnings.push(
+        "Could not read " + u.pathname + ". Followed page links instead.",
+      );
+    }
+  }
+  for (const path of queue) {
+    if (pages.has(path)) continue;
+    if (pages.size >= limit || budget <= 0) break;
+    signal.throwIfAborted();
+    progress(
+      "Reading page " +
+        (pages.size + 1) +
+        " of " +
+        Math.min(queue.size, limit) +
+        " · " +
+        path,
+    );
+    let status = 0;
+    try {
+      const r = await read(new URL(path, origin));
+      status = r.status;
+      if (r.url.origin !== origin || status !== 200 || !r.type.includes("html"))
+        throw Error();
+      if (route(r.url) !== path) {
+        queue.add(route(r.url));
+        pages.set(path, {
+          ...blank(path),
+          status: 301,
+          strategy: "redirect",
+          destination: route(r.url) === landing ? "/" : route(r.url),
+        });
+        continue;
+      }
+      await add(extract(r.data.toString(), r.url));
+    } catch {
+      pages.set(path, {
+        ...blank(path),
+        status,
+        issues: [
+          "Could not read this page. Restore its content or choose another destination.",
+        ],
+      });
+    }
+  }
+  signal.throwIfAborted();
+  const site = project(origin, [...pages.values()]);
+  site.robots = files.get(origin) || "";
+  site.maps = maps;
+  site.warnings = warnings;
+  site.logo = logo;
+  site.serif = brand.serif;
+  if (brand.color && /^#[a-f0-9]{6}$/i.test(brand.color))
+    site.color = brand.color;
+  if (brand.name) site.name = brand.name;
+  site.files = [...media];
+  site.incomplete = incomplete || queue.size > pages.size;
+  if (queue.size > pages.size)
+    warnings.push(
+      "Partial import. Read " +
+        pages.size +
+        " of at least " +
+        queue.size +
+        " addresses. Repeat with a higher limit before switching.",
+    );
+  return site;
+}
