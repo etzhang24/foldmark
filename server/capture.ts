@@ -1,6 +1,13 @@
+import { preserve } from "./layout.ts";
 import { load } from "cheerio";
 import sharp from "sharp";
-import { blank, project, type Page, type Site } from "../src/model.ts";
+import {
+  missingImage,
+  blank,
+  project,
+  type Page,
+  type Site,
+} from "../src/model.ts";
 import { address, reader } from "./network.ts";
 
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -51,12 +58,16 @@ export function extract(html: string, url: URL) {
       $("style").text(),
     ),
   };
+  const styled =
+    $("meta[name=generator]").attr("content")?.includes("Wix") ||
+    ($("style").text().length > 500 && $("main,section").length > 0);
+  const original = styled ? preserve($, url, p) : null;
   $("script,style,template,noscript,[hidden],svg").remove();
   const all = new Set<string>();
   const files = new Set<string>();
   if ($("form,iframe,video,audio,object").length)
     p.issues.push("Forms or embedded media need a replacement link.");
-  if ($('[href^="mailto:"],[href^="tel:"]').length)
+  if (!original && $('[href^="mailto:"],[href^="tel:"]').length)
     p.issues.push("Copy email and phone details into the page text.");
   $("a[href]").each((_, a) => {
     const u = resolveUrl($(a).attr("href"), url);
@@ -73,7 +84,12 @@ export function extract(html: string, url: URL) {
   if (p.path !== "/") $("nav,body>header,body>footer").remove();
   $("a[href]").each((_, a) => {
     const u = resolveUrl($(a).attr("href"), url);
-    if (!u || u.href === url.href || p.links.some((l) => l.url === u.href))
+    if (
+      original ||
+      !u ||
+      u.href === url.href ||
+      p.links.some((l) => l.url === u.href)
+    )
       return;
     p.links.push({
       label: clean($(a).text()) || $(a).attr("aria-label") || u.hostname,
@@ -85,11 +101,12 @@ export function extract(html: string, url: URL) {
     ? $("main,[role=main]").first()
     : $("body");
   const photos: { url: URL; alt: string }[] = [];
-  root.find("img").each((_, a) => {
-    const u = resolveUrl($(a).attr("data-src") || $(a).attr("src"), url);
-    if (u) photos.push({ url: u, alt: $(a).attr("alt") || "" });
-    else p.issues.push("Add the missing photo manually.");
-  });
+  if (!original)
+    root.find("img").each((_, a) => {
+      const u = resolveUrl($(a).attr("data-src") || $(a).attr("src"), url);
+      if (u) photos.push({ url: u, alt: $(a).attr("alt") || "" });
+      else p.issues.push("Add the missing photo manually.");
+    });
   root.find("h1").first().remove();
   root.find("br").replaceWith("\n");
   root.find("p,div,li,h1,h2,h3,h4,h5,section,blockquote,tr").each((_, a) => {
@@ -98,7 +115,7 @@ export function extract(html: string, url: URL) {
   p.body = root.text().split(/\n+/).map(clean).filter(Boolean).join("\n\n");
   if (!p.body)
     p.issues.push("No readable text found. This page may need a manual copy.");
-  return { p, all, photos, brand, files };
+  return { p, all, photos: original ?? photos, brand, files };
 }
 export function wordpress(xml: string) {
   const $ = load(xml, { xml: true });
@@ -148,6 +165,7 @@ export async function capture(
   progress: (msg: string) => void,
   limit = 50,
   client = reader(signal),
+  onPage?: (page: Page, origin: string) => void,
 ) {
   const { read, files, rules } = client;
   const media = new Set<string>();
@@ -163,7 +181,10 @@ export async function capture(
   const warnings: string[] = [],
     maps: Site["maps"] = [];
   let budget = 20000000;
+  const cached = new Map<string, string>();
   async function photo(u: URL) {
+    const existing = cached.get(u.href);
+    if (existing) return existing;
     if (budget <= 0) throw Error("Image limit reached");
     const r = await read(u);
     if (r.status !== 200 || !/^image\/(?:jpeg|png|webp|gif|avif)/i.test(r.type))
@@ -171,8 +192,8 @@ export async function capture(
     const out = await sharp(r.data, { limitInputPixels: 24000000 })
       .rotate()
       .resize({
-        width: 1440,
-        height: 1440,
+        width: 1920,
+        height: 1920,
         fit: "inside",
         withoutEnlargement: true,
       })
@@ -180,30 +201,50 @@ export async function capture(
       .toBuffer();
     if (out.length > 1800000) throw Error("Photo too large");
     budget -= out.length;
-    return "data:image/webp;base64," + out.toString("base64");
+    const result = "data:image/webp;base64," + out.toString("base64");
+    cached.set(u.href, result);
+    return result;
   }
   const first = extract(root.data.toString(), root.url);
   const landing = first.p.path;
   first.p.path = "/";
   const brand = first.brand;
-  const logo = brand.logo ? await photo(brand.logo).catch(() => "") : "";
+  const logo =
+    brand.logo && !first.p.template
+      ? await photo(brand.logo).catch(() => "")
+      : "";
   async function add(item: ReturnType<typeof extract>) {
     const { p, photos, all } = item;
     item.files.forEach((file) => media.add(file));
     for (const path of all)
       if (queue.size < 10000) queue.add(path);
       else incomplete = true;
-    if (photos.length > 10)
-      p.issues.push("Only the first ten photos were imported.");
-    for (const img of photos.slice(0, 10)) {
+    if (photos.length > 100)
+      p.issues.push("Review photos after the first 100.");
+    for (const img of photos.slice(0, 100)) {
+      if (!cached.has(img.url.href))
+        progress(
+          "Restoring photos · " +
+            (p.images.length + 1) +
+            " of " +
+            photos.length +
+            " · " +
+            p.path,
+        );
       try {
         p.images.push({ src: await photo(img.url), alt: img.alt });
       } catch {
+        if (p.template)
+          p.images.push({
+            src: missingImage,
+            alt: img.alt,
+          });
         p.issues.push("A photo could not be imported. Check the original.");
       }
     }
     p.issues = [...new Set(p.issues)];
     pages.set(p.path, p);
+    onPage?.(p, origin);
     budget -= JSON.stringify(p.body).length + JSON.stringify(p.links).length;
   }
   await add(first);

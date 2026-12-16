@@ -17,13 +17,14 @@ const mime = {
 };
 const ASSETS = {
   async fetch(input) {
-    const path = new URL(input.url || input).pathname;
+    const path = decodeURIComponent(new URL(input.url || input).pathname);
     if (
-      !/^\/(?:_pages\/\d+\.html|images\/[a-zA-Z0-9_.-]+|sitemap\.xml|robots\.txt)$/.test(
+      !/^\/(?:_pages\/\d+\.html|images\/[\p{L}\p{N}_. \/-]+|sitemap\.xml|robots\.txt)$/u.test(
         path,
       )
     )
       return new Response("Not found", { status: 404 });
+    if (path.includes("..")) return new Response("Not found", { status: 404 });
     const data = await readFile("dist" + path).catch(() => null);
     if (!data) return new Response("Not found", { status: 404 });
     const type = mime[extname(path)] || "application/octet-stream";

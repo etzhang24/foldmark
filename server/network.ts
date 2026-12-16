@@ -56,7 +56,13 @@ export async function request(u: URL, signal?: AbortSignal): Promise<Reply> {
         let size = 0;
         res.on("data", (chunk) => {
           size += chunk.length;
-          if (size > 4000000) res.destroy(Error("File too large"));
+          if (
+            size >
+            (res.headers["content-type"]?.startsWith("image/")
+              ? 12000000
+              : 6000000)
+          )
+            res.destroy(Error("File too large"));
           else chunks.push(chunk);
         });
         res.on("error", reject);
@@ -100,7 +106,11 @@ export function reader(signal: AbortSignal) {
         location = address(new URL(robot.location, location).href);
         robot = await get(location);
       }
-      if (![200, 404, 410].includes(robot.status))
+      // The Wix static asset origin returns 403 for robots.txt even for
+      // public images. Treat only that metadata file as unavailable.
+      const assetHost =
+        u.hostname === "static.wixstatic.com" && robot.status === 403;
+      if (!assetHost && ![200, 404, 410].includes(robot.status))
         throw Error(
           "Could not check website crawl permissions. Try a WordPress export.",
         );

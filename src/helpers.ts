@@ -1,4 +1,12 @@
-import { blank, project, sampleOrigin, schema, type Site } from "./model.ts";
+import {
+  blank,
+  project,
+  sampleOrigin,
+  schema,
+  pageSchema,
+  type Site,
+  type Page,
+} from "./model.ts";
 export function sample() {
   const pages = [
     "Welcome to Harbor House",
@@ -94,6 +102,7 @@ export async function call(
   data: unknown,
   onProgress?: (s: string) => void,
   signal?: AbortSignal,
+  onPage?: (page: Page, origin: string) => void,
 ) {
   const res = await fetch("/" + path, {
     method: "POST",
@@ -106,15 +115,17 @@ export async function call(
   if (!res.ok || !res.body)
     throw Error("The local app is unavailable. Reopen Site Move Kit.");
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
+  const pending: string[] = [];
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    buffer += value;
-    const lines = buffer.split("\n");
-    buffer = lines.pop()!;
-    for (const line of lines) {
-      const result = JSON.parse(line);
+    const lines = value.split("\n");
+    for (const [i, line] of lines.entries()) {
+      pending.push(line);
+      if (i === lines.length - 1) break;
+      const result = JSON.parse(pending.join(""));
+      pending.length = 0;
+      if (result.page) onPage?.(pageSchema.parse(result.page), result.origin);
       if (result.error) throw Error(result.error);
       if (result.message) onProgress?.(result.message);
       if (result.site) return { site: schema.parse(result.site) };

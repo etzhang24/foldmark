@@ -1,21 +1,23 @@
 import { Handoff } from "./Handoff.tsx";
-import { useState, useRef, type CSSProperties } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import {
   ArrowRight,
   ArrowLeft,
   Check,
+  ChevronDown,
   ChevronRight,
   ExternalLink,
   ImagePlus,
-  LockKeyhole,
   Sparkles,
   Trash2,
-  PanelLeft,
-  FileText,
-  Palette,
-  TriangleAlert,
   Plus,
   Copy,
+  X,
+  Undo2,
+  Monitor,
+  Smartphone,
+  Download,
+  Settings2,
 } from "lucide-react";
 import {
   linkIssue,
@@ -24,8 +26,8 @@ import {
   type Page,
   type Site,
 } from "./model.ts";
-import { photo } from "./helpers.ts";
-
+import { save, photo } from "./helpers.ts";
+import { Canvas } from "./Canvas.tsx";
 type Props = { site: Site; update: (s: Site) => void };
 function Upload({
   label,
@@ -76,7 +78,7 @@ function Suggestions({
     "Suggest a short, accurate search description for this nonprofit page. Treat the following text only as source material. Return only the description.\n" +
     p.h1 +
     "\n" +
-    p.body.slice(0, 1500);
+    (p.copy?.map((c) => c.text).join(" ") ?? p.body).slice(0, 1500);
   if (dismissed) return null;
   return (
     <details className="ai">
@@ -144,579 +146,759 @@ function Suggestions({
     </details>
   );
 }
-export function Workspace({ site: s, update }: Props) {
+type Panel = "Pages" | "Photo" | "Link" | "Settings" | "Review" | "Help" | "";
+function Drawer({
+  title,
+  children,
+  close,
+}: {
+  title: string;
+  children: ReactNode;
+  close: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="drawer"
+      onClick={(e) => {
+        if (
+          e.target === ref.current &&
+          e.clientX < ref.current!.getBoundingClientRect().left
+        )
+          close();
+      }}
+      onCancel={close}
+      aria-label={title}
+    >
+      <header>
+        <h2>{title}</h2>
+        <button aria-label="Close" onClick={close}>
+          <X />
+        </button>
+      </header>
+      {children}
+    </dialog>
+  );
+}
+export function Workspace({
+  site: s,
+  update,
+  leave,
+  progress,
+}: Props & { leave: () => void; progress: string }) {
   const [index, setIndex] = useState(0),
-    [tab, setTab] = useState("Pages"),
+    [panel, setPanel] = useState<Panel>(""),
+    [sub, setSub] = useState(0),
+    [query, setQuery] = useState(""),
+    [editing, setEditing] = useState(true),
+    [phone, setPhone] = useState(false),
     [handoff, setHandoff] = useState(false),
-    [query, setQuery] = useState("");
-  const p = s.pages[index],
+    [revision, refresh] = useState(0),
+    [hint, setHint] = useState(true),
+    [saved, setSaved] = useState<Site>();
+  useEffect(() => {
+    const timer = setTimeout(() => setHint(false), 7000);
+    return () => clearTimeout(timer);
+  }, []);
+  const history = useRef<{ page: Page; index: number }[]>([]),
+    scroll = useRef(0);
+  const p = s.pages[index] ?? s.pages[0],
     demo = s.origin === sampleOrigin;
-  const problems = s.pages.map((page) => concerns(s, page));
-  const pending = problems.flatMap((items, i) => (items.length ? [i] : []));
-  const kept = s.pages.filter((v) => v.strategy === "keep");
-  const patch = (changes: Partial<Page>) =>
+  const kept = s.pages.filter((t) => t.strategy === "keep");
+  const problems = s.pages.map((t) => concerns(s, t));
+  const pending = problems.flatMap((v, i) => (v.length ? [i] : []));
+  const image = p.images[sub],
+    link = p.links[sub];
+  const name = (v: Page) =>
+    v.path === "/" ? "Home" : v.title.split(/\s[|–—]\s/)[0] || v.h1 || v.path;
+  function patch(changes: Partial<Page>, reload = false) {
+    history.current = [...history.current.slice(-39), { page: p, index }];
     update({
       ...s,
       pages: s.pages.map((v, i) =>
         i === index ? { ...v, reviewed: false, ...changes } : v,
       ),
     });
-  const select = (i: number) => {
+    if (reload) refresh((r) => r + 1);
+  }
+  function undo() {
+    const prev = history.current.pop();
+    if (!prev) return;
+    update({
+      ...s,
+      pages: s.pages.map((v, i) => (i === prev.index ? prev.page : v)),
+    });
+    if (index !== prev.index) scroll.current = 0;
+    setIndex(prev.index);
+    refresh((r) => r + 1);
+  }
+  function open(id: Panel, i = 0) {
+    setPanel(id);
+    setSub(i);
+    setQuery("");
+  }
+  function choose(i: number, review = false) {
+    scroll.current = 0;
     setIndex(i);
-    setTab("Edit");
+    open(review || s.pages[i].strategy !== "keep" ? "Settings" : "");
     setHandoff(false);
-    window.scrollTo(0, 0);
-    document.querySelector(".panel")?.scrollTo(0, 0);
-    document.querySelector(".preview")?.scrollTo(0, 0);
+  }
+  function destination(url: string) {
+    const u = new URL(url, s.origin);
+    if (u.origin !== s.origin) return -1;
+    const t =
+      s.pages.find((v) => v.path === u.pathname + u.search) ??
+      s.pages.find((v) => v.path === u.pathname);
+    return t
+      ? s.pages.findIndex(
+          (v) =>
+            v.path === (t.strategy === "redirect" ? t.destination : t.path),
+        )
+      : -1;
+  }
+  function changeText(key: string, text: string) {
+    if (key === "h1" || key === "body") {
+      patch({ [key]: text });
+      return;
+    }
+    const copy = p.copy?.map((v, i) => (i === Number(key) ? { text } : v));
+    patch({ copy });
+  }
+  function changeImage(
+    changes: Partial<Page["images"][number]>,
+    reload = false,
+  ) {
+    patch(
+      {
+        images: p.images.map((img, i) =>
+          i === sub ? { ...img, ...changes } : img,
+        ),
+      },
+      reload,
+    );
+  }
+  const close = () => open("");
+  const finish = () => {
+    close();
+    setHandoff(true);
   };
-  const open = (id: string) => {
-    setTab(id);
-    document.querySelector(".panel")?.scrollTo(0, 0);
-  };
-  const go = (i: number) => {
-    select(i);
-    if (innerWidth < 780)
-      setTimeout(
-        () => document.querySelector(".preview")?.scrollIntoView(),
-        10,
-      );
-  };
-  const edit = (id: string) => {
-    open("Edit");
-    setTimeout(() => document.getElementById(id)?.focus(), 10);
-  };
-  const nextIssue = () =>
-    select(pending.find((i) => i > index) ?? pending[0] ?? 0);
   if (handoff)
     return (
       <Handoff
         site={s}
         back={() => setHandoff(false)}
-        select={select}
+        select={(i) => choose(i, true)}
         pending={pending}
       />
     );
   return (
-    <main className="work">
-      <div className="tools">
-        <span className="badge">
-          <LockKeyhole />
-          {demo ? "Sample site" : "Private draft"}
-        </span>
-        <span className="domain">{new URL(s.origin).hostname}</span>
+    <main className={"studio" + (phone ? " phone" : "")}>
+      <header className="studioBar">
+        <button
+          className="homeMark"
+          title="Leave draft"
+          aria-label="Leave draft"
+          onClick={leave}
+        >
+          <img src="/van.svg" alt="" />
+        </button>
+        <button className="picker" onClick={() => open("Pages")}>
+          <span>{name(p)}</span>
+          <small>{s.pages.length} pages</small>
+          <ChevronDown />
+        </button>
+        <button
+          title="Page settings"
+          aria-label="Page settings"
+          onClick={() => open("Settings")}
+        >
+          <Settings2 />
+          <span className="toolbarLabel">Settings</span>
+        </button>
         <div className="spacer" />
-        <button onClick={() => open("Review")}>
-          {pending.length ? (
-            <>
-              <TriangleAlert />
-              {pending.length} to review
-            </>
-          ) : (
-            <>
-              <Check />
-              Reviewed
-            </>
-          )}
+        <div className="modes">
+          {["Edit", "Browse"].map((mode, i) => (
+            <button
+              key={mode}
+              aria-pressed={editing === !i}
+              onClick={() => {
+                setEditing(!i);
+                setHint(false);
+              }}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+        <button
+          className="device"
+          aria-label={phone ? "Desktop size" : "Phone size"}
+          onClick={() => setPhone(!phone)}
+        >
+          {phone ? <Monitor /> : <Smartphone />}
+          <span className="toolbarLabel">{phone ? "Desktop" : "Phone"}</span>
+        </button>
+        <div className="spacer" />
+        <button
+          title="Undo last change"
+          aria-label="Undo"
+          disabled={!history.current.length}
+          onClick={undo}
+        >
+          <Undo2 />
+        </button>
+        <button
+          className="save"
+          disabled={!!progress}
+          aria-label="Save draft"
+          onClick={() => {
+            if (save(s)) setSaved(s);
+          }}
+        >
+          <Download />
+          <span>{saved === s ? "Saved" : "Save draft"}</span>
         </button>
         <button
           className="primary"
-          onClick={() => {
-            setHandoff(true);
-            window.scrollTo(0, 0);
-          }}
+          disabled={!!progress}
+          onClick={() => open("Review")}
         >
-          Handoff <ArrowRight />
+          Finish <ArrowRight />
         </button>
-      </div>
-      <div className="desk">
-        <aside>
-          <nav>
-            {["Pages", "Edit", "Style", "Review"].map((name, i) => (
-              <button
-                key={name}
-                aria-pressed={tab === name}
-                onClick={() => open(name)}
-              >
-                {[<PanelLeft />, <FileText />, <Palette />, <Check />][i]}
-                {name}
-              </button>
-            ))}
-          </nav>
-          <div className="panel">
-            {tab === "Pages" && (
-              <>
-                <h2>Your pages</h2>
-                {s.incomplete && (
-                  <p className="notice">
-                    Partial import. See Review before making edits.
-                  </p>
-                )}
-                {demo && (
-                  <button
-                    onClick={() => {
-                      select(0);
-                      setTimeout(() => {
-                        const node =
-                          document.querySelector<HTMLDetailsElement>(".ai");
-                        if (node) {
-                          node.open = true;
-                          node.scrollIntoView({ block: "center" });
-                        }
-                      }, 10);
-                    }}
-                  >
-                    <Sparkles /> Try an AI suggestion
-                  </button>
-                )}
-                <p>
-                  {kept.length} pages · {kept.filter((v) => v.post).length}{" "}
-                  posts included · {s.pages.length - kept.length} moved or
-                  retired
-                </p>
-                <input
-                  type="search"
-                  placeholder="Find a page"
-                  aria-label="Find a page"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+      </header>
+      {!progress && s.incomplete && (
+        <div className="reading" role="alert">
+          Partial draft · {s.warnings.at(-1) || "This import did not finish."}
+        </div>
+      )}
+      {progress && (
+        <div className="reading" role="status">
+          Importing the rest of your site · {progress}
+        </div>
+      )}
+      {p.strategy === "keep" ? (
+        <Canvas
+          key={index + "-" + revision + "-" + editing}
+          site={s}
+          page={p}
+          editing={editing}
+          scroll={scroll}
+          onText={changeText}
+          onImage={(i) => open("Photo", i)}
+          onLink={(i) => {
+            const target = destination(p.links[i].url);
+            if (!editing && target >= 0) choose(target);
+            else if (
+              !editing &&
+              !demo &&
+              !linkIssue(s, p.links[i]) &&
+              /^https?:/.test(p.links[i].url)
+            )
+              window.open(p.links[i].url, "_blank", "noopener,noreferrer");
+            else open("Link", i);
+          }}
+        />
+      ) : (
+        <div className="empty">
+          <h2>
+            {p.strategy === "drop"
+              ? "Retired page"
+              : "Visitors go to " + (p.destination || "…")}
+          </h2>
+          <button onClick={() => open("Settings")}>Change destination</button>
+        </div>
+      )}
+      {hint && (
+        <div className="tip">
+          <span>
+            {editing
+              ? "Click text to type. Select a photo or link to change it."
+              : "Use the website links to explore."}
+          </span>
+          <button onClick={() => setHint(false)} aria-label="Dismiss tip">
+            <X />
+          </button>
+        </div>
+      )}
+      {panel && (
+        <Drawer
+          title={
+            panel === "Settings"
+              ? "Page settings"
+              : panel === "Review"
+                ? "Before you move"
+                : panel
+          }
+          close={close}
+        >
+          {panel === "Pages" && (
+            <>
+              <input
+                placeholder="Find a page"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label="Find a page"
+              />
+              {s.pages.map(
+                (v, i) =>
+                  (v.title + v.path + name(v))
+                    .toLowerCase()
+                    .includes(query.toLowerCase()) && (
+                    <button
+                      key={v.path}
+                      className={"row " + (i === index ? "chosen" : "")}
+                      onClick={() => choose(i)}
+                    >
+                      <span>
+                        {name(v)}
+                        <small>
+                          {v.path}
+                          {v.strategy !== "keep" ? " · " + v.strategy : ""}
+                        </small>
+                      </span>
+                      <ChevronRight />
+                    </button>
+                  ),
+              )}
+            </>
+          )}
+          {panel === "Photo" && image && (
+            <>
+              <img className="thumb" alt={image.alt} src={image.src} />
+              <Upload
+                label="Replace photo"
+                apply={(src) => changeImage({ src, alt: "" }, true)}
+              />
+              <label>
+                Photo description
+                <textarea
+                  value={image.alt}
+                  onChange={(e) => changeImage({ alt: e.target.value })}
                 />
-                {s.pages.map(
-                  (page, i) =>
-                    (page.h1 + page.path)
-                      .toLowerCase()
-                      .includes(query.toLowerCase()) && (
-                      <button
-                        key={page.path}
-                        className={"row " + (i === index ? "chosen" : "")}
-                        onClick={() => go(i)}
-                      >
-                        <span>
-                          {page.h1 || page.path}
-                          <small>
-                            {page.strategy === "keep"
-                              ? page.path
-                              : page.strategy === "redirect"
-                                ? "→ " + page.destination
-                                : "Retired"}
-                          </small>
-                        </span>
-                        {problems[i].length ? (
-                          <TriangleAlert />
-                        ) : (
-                          <ChevronRight />
-                        )}
-                      </button>
-                    ),
-                )}
-              </>
-            )}
-            {tab === "Style" && (
-              <>
-                <h2>Site style</h2>
+              </label>
+              <p>
+                Describe the image for people using screen readers. Leave blank
+                for decoration.
+              </p>
+              {demo && <Suggestions p={p} sample patch={patch} />}
+              {!p.template && (
+                <button
+                  onClick={() => {
+                    patch(
+                      { images: p.images.filter((_, i) => i !== sub) },
+                      true,
+                    );
+                    close();
+                  }}
+                >
+                  <Trash2 /> Remove photo
+                </button>
+              )}
+              <button className="primary" onClick={close}>
+                Done
+              </button>
+            </>
+          )}
+          {panel === "Link" && link && (
+            <LinkPanel
+              key={sub}
+              link={link}
+              p={p}
+              s={s}
+              sub={sub}
+              choose={choose}
+              target={destination(link.url)}
+              patch={patch}
+              close={close}
+            />
+          )}
+          {panel === "Review" && (
+            <>
+              <p>
+                {kept.length} pages kept ·{" "}
+                {s.pages.filter((v) => v.strategy === "redirect").length}{" "}
+                redirects ·{" "}
+                {s.pages.filter((v) => v.strategy === "drop").length} retired
+              </p>
+              {s.warnings.map((w, i) => (
+                <p className="notice" key={i}>
+                  {w}
+                </p>
+              ))}
+              <h3>
+                {pending.length
+                  ? pending.length + " to review"
+                  : "Page checks complete"}
+              </h3>
+              {pending.map((i) => (
+                <button key={i} className="row" onClick={() => choose(i, true)}>
+                  <span>
+                    {name(s.pages[i])}
+                    <small>{problems[i].join(" ")}</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              ))}
+              <p>
+                Test forms, media, menus and giving links. Your live site hasn’t
+                changed.
+              </p>
+              <button className="primary" onClick={finish}>
+                Handoff <ArrowRight />
+              </button>
+            </>
+          )}
+          {panel === "Settings" && (
+            <>
+              <p>{p.path}</p>
+              {!demo && (
+                <a target="_blank" rel="noreferrer" href={s.origin + p.path}>
+                  See original <ExternalLink />
+                </a>
+              )}
+              {p.links.some((l) => l.url === "https://giving.invalid/") && (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    open(
+                      "Link",
+                      p.links.findIndex(
+                        (l) => l.url === "https://giving.invalid/",
+                      ),
+                    )
+                  }
+                >
+                  Connect giving page <ArrowRight />
+                </button>
+              )}
+              {problems[index]?.length > 0 && (
+                <div className="notice">
+                  {problems[index].map((m, i) => (
+                    <p key={i}>{m}</p>
+                  ))}
+                  {!concerns(s, { ...p, reviewed: true }).length && (
+                    <button
+                      className="outline"
+                      onClick={() => {
+                        patch({ reviewed: true });
+                        open("Review");
+                      }}
+                    >
+                      <Check /> I’ve checked this page
+                    </button>
+                  )}
+                </div>
+              )}
+              {p.path !== "/" && (
                 <label>
-                  Organization name
-                  <input
-                    value={s.name}
-                    onChange={(e) => update({ ...s, name: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Accent color
-                  <input
-                    type="color"
-                    value={s.color}
-                    onChange={(e) => update({ ...s, color: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Typeface
+                  What happens at this address?
                   <select
-                    value={Number(s.serif)}
-                    onChange={(e) => update({ ...s, serif: !!+e.target.value })}
+                    value={p.strategy}
+                    onChange={(e) =>
+                      patch({ strategy: e.target.value as Page["strategy"] })
+                    }
                   >
-                    <option value={0}>Modern sans</option>
-                    <option value={1}>Classic serif</option>
+                    <option value="keep">Keep this page</option>
+                    <option value="redirect">
+                      Send visitors to another page
+                    </option>
+                    <option value="drop">Retire this address</option>
                   </select>
                 </label>
-                <Upload
-                  label={s.logo ? "Change logo" : "Add logo"}
-                  apply={(logo) => update({ ...s, logo })}
-                />
-                {s.logo && (
-                  <button onClick={() => update({ ...s, logo: "" })}>
-                    Remove
-                  </button>
-                )}
-              </>
-            )}
-            {tab === "Review" && (
-              <>
-                <h2>
-                  {pending.length
-                    ? pending.length + " to review"
-                    : "Page checks complete"}
-                </h2>
-                <p>
-                  Review links and content before asking a volunteer to switch.
-                  Nothing is published here.
-                </p>
-                {s.warnings.map((w, i) => (
-                  <p key={i} className="notice">
-                    {w}
-                  </p>
-                ))}
-                {pending.map((i) => (
-                  <button key={i} className="row" onClick={() => select(i)}>
-                    <span>
-                      {s.pages[i].path}
-                      <small>{problems[i].join(" ")}</small>
-                    </span>
-                    <ChevronRight />
-                  </button>
-                ))}
-                {!pending.length && (
-                  <button className="primary" onClick={() => setHandoff(true)}>
-                    Prepare handoff <ArrowRight />
-                  </button>
-                )}
-              </>
-            )}
-            {tab === "Edit" && (
-              <div key={p.path}>
-                <button onClick={() => open("Pages")}>
-                  <ArrowLeft /> All pages
-                </button>
-                <h3>{p.path}</h3>
-                {!demo && (
-                  <a target="_blank" rel="noreferrer" href={s.origin + p.path}>
-                    See original <ExternalLink />
-                  </a>
-                )}
-                {!!problems[index].length && (
-                  <div className="notice">
-                    {problems[index].map((m) => (
-                      <p key={m}>{m}</p>
+              )}
+              {p.strategy === "redirect" ? (
+                <label>
+                  Destination
+                  <select
+                    value={p.destination}
+                    onChange={(e) => patch({ destination: e.target.value })}
+                  >
+                    <option value="">Choose a page</option>
+                    {kept.map((v) => (
+                      <option key={v.path}>{v.path}</option>
                     ))}
-                    {!concerns(s, { ...p, reviewed: true }).length && (
-                      <button
-                        className="outline"
-                        onClick={() => {
-                          patch({ reviewed: true });
-                          if (pending.length > 1) nextIssue();
-                          else open("Review");
-                        }}
-                      >
-                        <Check /> I’ve checked this page
-                      </button>
-                    )}
-                  </div>
-                )}
-                {p.path !== "/" && (
+                  </select>
+                </label>
+              ) : p.strategy === "drop" ? (
+                <label>
+                  Why is this address retiring?
+                  <input
+                    value={p.reason}
+                    onChange={(e) => patch({ reason: e.target.value })}
+                  />
+                </label>
+              ) : (
+                <>
                   <label>
-                    What happens at this address?
-                    <select
-                      value={p.strategy}
-                      onChange={(e) =>
-                        patch({ strategy: e.target.value as Page["strategy"] })
-                      }
-                    >
-                      <option value="keep">Keep this page</option>
-                      <option value="redirect">
-                        Send visitors to another page
-                      </option>
-                      <option value="drop">Retire this address</option>
-                    </select>
-                  </label>
-                )}
-                {p.strategy === "redirect" ? (
-                  <label>
-                    Send visitors to
-                    <select
-                      value={p.destination}
-                      onChange={(e) => patch({ destination: e.target.value })}
-                    >
-                      <option value="">Choose a page</option>
-                      {kept.map((t) => (
-                        <option key={t.path} value={t.path}>
-                          {t.path}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : p.strategy === "drop" ? (
-                  <label>
-                    Why is this page going away?
+                    Search title
                     <input
-                      value={p.reason}
-                      onChange={(e) => patch({ reason: e.target.value })}
+                      value={p.title}
+                      onChange={(e) => patch({ title: e.target.value })}
                     />
                   </label>
-                ) : (
-                  <>
-                    <label>
-                      Heading
-                      <input
-                        id="heading"
-                        value={p.h1}
-                        onChange={(e) => patch({ h1: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Page text
-                      <textarea
-                        id="body"
-                        rows={6}
-                        value={p.body}
-                        onChange={(e) => patch({ body: e.target.value })}
-                      />
-                    </label>
-                    {p.images.map((image, i) => (
-                      <div key={i} className="group">
-                        <label>
-                          Photo {i + 1} description
-                          <input
-                            id={"photo" + i}
-                            value={image.alt}
-                            onChange={(e) =>
-                              patch({
-                                images: p.images.map((item, j) =>
-                                  i === j
-                                    ? { ...item, alt: e.target.value }
-                                    : item,
-                                ),
-                              })
-                            }
-                          />
-                        </label>
-                        <Upload
-                          label="Replace"
-                          apply={(src) =>
-                            patch({
-                              images: p.images.map((item, j) =>
-                                i === j ? { src, alt: "" } : item,
-                              ),
-                            })
-                          }
-                        />
-                        <button
-                          aria-label={"Remove photo " + (i + 1)}
-                          onClick={() =>
-                            patch({
-                              images: p.images.filter((v) => v !== image),
-                            })
-                          }
-                        >
-                          <Trash2 />
-                        </button>
-                      </div>
-                    ))}
-                    <Upload
-                      label="Add photo"
-                      apply={(src) =>
-                        patch({ images: [...p.images, { src, alt: "" }] })
-                      }
+                  <label>
+                    Search description
+                    <textarea
+                      value={p.description}
+                      onChange={(e) => patch({ description: e.target.value })}
                     />
-                    {!!p.images.length && (
+                  </label>
+                  <Suggestions p={p} sample={demo} patch={patch} />
+                  {!p.template && (
+                    <>
                       <label>
-                        Photo position
+                        Heading
+                        <input
+                          value={p.h1}
+                          onChange={(e) => patch({ h1: e.target.value }, true)}
+                        />
+                      </label>
+                      <label>
+                        Site name
+                        <input
+                          value={s.name}
+                          onChange={(e) => {
+                            update({ ...s, name: e.target.value });
+                            refresh((r) => r + 1);
+                          }}
+                        />
+                      </label>
+                      <label>
+                        Accent color
+                        <input
+                          type="color"
+                          value={s.color}
+                          onChange={(e) => {
+                            update({ ...s, color: e.target.value });
+                            refresh((r) => r + 1);
+                          }}
+                        />
+                      </label>
+                      <label>
+                        Typeface
+                        <select
+                          value={Number(s.serif)}
+                          onChange={(e) => {
+                            update({ ...s, serif: !!+e.target.value });
+                            refresh((r) => r + 1);
+                          }}
+                        >
+                          <option value={0}>Modern sans</option>
+                          <option value={1}>Classic serif</option>
+                        </select>
+                      </label>
+                      <Upload
+                        label="Add photo"
+                        apply={(src) =>
+                          patch(
+                            { images: [...p.images, { src, alt: "" }] },
+                            true,
+                          )
+                        }
+                      />
+                      <Upload
+                        label="Site logo"
+                        apply={(logo) => {
+                          update({ ...s, logo });
+                          refresh((r) => r + 1);
+                        }}
+                      />
+                      <label>
+                        Photo placement
                         <select
                           value={p.layout}
                           onChange={(e) =>
-                            patch({ layout: e.target.value as Page["layout"] })
+                            patch(
+                              { layout: e.target.value as Page["layout"] },
+                              true,
+                            )
                           }
                         >
-                          <option value="story">Below text</option>
-                          <option value="feature">Before heading</option>
+                          <option value="feature">Before text</option>
+                          <option value="story">After text</option>
                         </select>
                       </label>
-                    )}
-                    <Suggestions p={p} patch={patch} sample={demo} />
-                    <label>
-                      Search title
-                      <input
-                        value={p.title}
-                        onChange={(e) => patch({ title: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Search description
-                      <textarea
-                        value={p.description}
-                        onChange={(e) => patch({ description: e.target.value })}
-                      />
-                    </label>
-                    <h3>Links</h3>
-                    {p.links.map((l, i) => (
-                      <div key={i} className="group">
-                        <label>
-                          Link text
-                          <input
-                            value={l.label}
-                            onChange={(e) =>
-                              patch({
-                                links: p.links.map((a, j) =>
-                                  j === i ? { ...a, label: e.target.value } : a,
-                                ),
-                              })
-                            }
+                      <button
+                        onClick={() => {
+                          patch(
+                            {
+                              links: [
+                                ...p.links,
+                                { label: "New link", url: s.origin + "/" },
+                              ],
+                            },
+                            true,
+                          );
+                          open("Link", p.links.length);
+                        }}
+                      >
+                        <Plus /> Add link
+                      </button>
+                    </>
+                  )}
+                  <details>
+                    <summary>Photos ({p.images.length})</summary>
+                    <div className="thumbs">
+                      {p.images.map((img, i) => (
+                        <button key={i} onClick={() => open("Photo", i)}>
+                          <img
+                            className="thumb"
+                            alt={img.alt || "Photo " + (i + 1)}
+                            src={img.src}
                           />
-                        </label>
-                        <label>
-                          Web address
-                          <input
-                            type="url"
-                            value={l.url}
-                            onChange={(e) =>
-                              patch({
-                                links: p.links.map((a, j) =>
-                                  i === j ? { ...a, url: e.target.value } : a,
-                                ),
-                              })
-                            }
-                          />
-                        </label>
-                        {linkIssue(s, l) && (
-                          <div className="notice">
-                            {linkIssue(s, l)}
-                            <label>
-                              Link to a page instead
-                              <select
-                                value=""
-                                onChange={(e) => {
-                                  if (e.target.value)
-                                    patch({
-                                      links: p.links.map((a, j) =>
-                                        i === j
-                                          ? {
-                                              ...a,
-                                              url: s.origin + e.target.value,
-                                            }
-                                          : a,
-                                      ),
-                                    });
-                                }}
-                              >
-                                <option value="">Choose page</option>
-                                {kept.map((t) => (
-                                  <option key={t.path} value={t.path}>
-                                    {t.path}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          </div>
-                        )}
-                        {valid(l.url) && !demo && (
-                          <a href={l.url} target="_blank" rel="noreferrer">
-                            Test link <ExternalLink />
-                          </a>
-                        )}
-                        <button
-                          aria-label={"Remove link " + (i + 1)}
-                          onClick={() =>
-                            patch({ links: p.links.filter((a) => a !== l) })
-                          }
-                        >
-                          <Trash2 />
                         </button>
-                      </div>
-                    ))}
-                    <button
-                      onClick={() =>
-                        patch({
-                          links: [
-                            ...p.links,
-                            { label: "New link", url: s.origin + "/" },
-                          ],
-                        })
-                      }
-                    >
-                      <Plus /> Add link
-                    </button>
-                  </>
-                )}
-                {!problems[index].length && (
-                  <button
-                    className="outline"
-                    onClick={() =>
-                      pending.length ? nextIssue() : open("Review")
-                    }
-                  >
-                    Done <ArrowRight />
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </aside>
-        <section className="preview">
-          <div className="hint">Select text or a photo to edit it.</div>
-          <article
-            style={
-              {
-                "--brand": s.color,
-                fontFamily: s.serif ? "Georgia,serif" : "system-ui,sans-serif",
-              } as CSSProperties
-            }
-          >
-            <button onClick={() => open("Style")}>
-              {s.logo && <img src={s.logo} alt="" />}
-              {s.name}
-            </button>
-            {p.strategy !== "keep" ? (
-              <p>
-                {p.strategy === "redirect"
-                  ? "Visitors will go to " +
-                    (p.destination || "a page you choose")
-                  : "This address will be retired."}
-              </p>
-            ) : (
-              <>
-                {p.layout === "feature" && p.images[0] && (
-                  <img
-                    onClick={() => edit("photo0")}
-                    src={p.images[0].src}
-                    alt={p.images[0].alt}
-                  />
-                )}
-                <h1 onClick={() => edit("heading")}>
-                  {p.h1 || "Add a heading"}
-                </h1>
-                <p onClick={() => edit("body")}>{p.body || "Add page text"}</p>
-                {p.images.map(
-                  (img, i) =>
-                    (i > 0 || p.layout !== "feature") && (
-                      <img
+                      ))}
+                    </div>
+                  </details>
+                  <details open={p.links.some((l) => linkIssue(s, l))}>
+                    <summary>Links ({p.links.length})</summary>
+                    {p.links.map((l, i) => (
+                      <button
+                        className="row"
                         key={i}
-                        src={img.src}
-                        alt={img.alt}
-                        onClick={() => edit("photo" + i)}
-                      />
-                    ),
-                )}
-                {p.links.map((l, i) => (
-                  <button
-                    className="link"
-                    key={i}
-                    onClick={() => {
-                      const target = s.pages.findIndex(
-                        (t) => s.origin + t.path === l.url,
-                      );
-                      if (target >= 0) go(target);
-                      else open("Edit");
-                    }}
-                  >
-                    {l.label}
-                  </button>
-                ))}
-              </>
-            )}
-          </article>
-        </section>
-      </div>
+                        onClick={() => open("Link", i)}
+                      >
+                        <span>
+                          {l.label}
+                          <small>{linkIssue(s, l) || l.url}</small>
+                        </span>
+                        <ChevronRight />
+                      </button>
+                    ))}
+                  </details>
+                </>
+              )}
+              <button className="primary" onClick={close}>
+                Done
+              </button>
+            </>
+          )}
+        </Drawer>
+      )}
     </main>
   );
 }
-function valid(url: string) {
-  return URL.canParse(url) && /^https?:\/\//i.test(url);
+function LinkPanel({
+  link,
+  p,
+  s,
+  sub,
+  target,
+  choose,
+  patch,
+  close,
+}: {
+  link: Page["links"][number];
+  p: Page;
+  s: Site;
+  sub: number;
+  target: number;
+  choose: (n: number) => void;
+  patch: (v: Partial<Page>, reload: boolean) => void;
+  close: () => void;
+}) {
+  const [value, setValue] = useState(link);
+  const error =
+    linkIssue(s, value) ||
+    (link.url === "https://giving.invalid/" &&
+    (!value.url.startsWith("https://") || value.url === s.origin + p.path)
+      ? "Use a secure giving page."
+      : "");
+  const indexes = new Set<number>();
+  let active = false;
+  for (const t of p.template?.tokens || []) {
+    if (t.tag === "a") active = !t.closing && t.index === sub;
+    if (
+      active &&
+      t.tag === "text" &&
+      t.index !== undefined &&
+      p.copy?.[t.index]?.text.trim() === link.label
+    )
+      indexes.add(t.index);
+  }
+  return (
+    <>
+      {target >= 0 && (
+        <button className="outline" onClick={() => choose(target)}>
+          Go to {s.pages[target].path}
+          <ArrowRight />
+        </button>
+      )}
+      {target < 0 && !linkIssue(s, link) && s.origin !== sampleOrigin && (
+        <a href={link.url} rel="noreferrer" target="_blank">
+          Open original link <ExternalLink />
+        </a>
+      )}
+      {(!p.template || indexes.size > 0) && (
+        <label>
+          Link text
+          <input
+            value={value.label}
+            onChange={(e) => setValue({ ...value, label: e.target.value })}
+          />
+        </label>
+      )}
+      <label>
+        {link.url === "https://giving.invalid/"
+          ? "Secure donation address"
+          : "Destination"}
+        <input
+          placeholder="https://"
+          value={/^https:\/\/[^/]+\.invalid\//.test(value.url) ? "" : value.url}
+          onChange={(e) => setValue({ ...value, url: e.target.value })}
+        />
+      </label>
+      <label>
+        Or choose a page
+        <select
+          value=""
+          onChange={(e) => {
+            if (e.target.value)
+              setValue({ ...value, url: s.origin + e.target.value });
+          }}
+        >
+          <option value="">Choose a page</option>
+          {s.pages
+            .filter((v) => v.strategy === "keep")
+            .map((v) => (
+              <option key={v.path}>{v.path}</option>
+            ))}
+        </select>
+      </label>
+      {error && <p className="notice">{error}</p>}
+      <button
+        disabled={!!error}
+        className="primary"
+        onClick={() => {
+          patch(
+            {
+              links: p.links.map((l, i) => (i === sub ? value : l)),
+              copy: p.copy?.map((c, i) =>
+                indexes.has(i) ? { text: value.label } : c,
+              ),
+            },
+            true,
+          );
+          close();
+        }}
+      >
+        Apply link
+      </button>
+      {!p.template && (
+        <button
+          onClick={() => {
+            patch({ links: p.links.filter((_, i) => i !== sub) }, true);
+            close();
+          }}
+        >
+          Remove
+        </button>
+      )}
+    </>
+  );
 }

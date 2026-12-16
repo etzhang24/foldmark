@@ -33,7 +33,7 @@ createServer(async (req, res) => {
     return;
   }
   if (req.method === "GET") {
-    const path = url === "/" ? "/index.html" : url;
+    const path = url === "/" || url === "/?draft" ? "/index.html" : url;
     if (/^\/(assets\/)?[\w.-]+$/.test(path) && mime[extname(path)]) {
       try {
         const file = await readFile("dist" + path);
@@ -64,7 +64,10 @@ createServer(async (req, res) => {
       chunks.push(c);
     }
     const input = JSON.parse(Buffer.concat(chunks).toString());
-    if (url === "/capture") {
+    if (url === "/draft" && process.argv[2]?.endsWith(".move.json")) {
+      const draft = await readFile(process.argv[2], "utf8");
+      send({ site: schema.parse(JSON.parse(draft)) });
+    } else if (url === "/capture") {
       if (busy) throw Error("An import is already running.");
       busy = true;
       try {
@@ -77,6 +80,8 @@ createServer(async (req, res) => {
               controller.signal,
               (message) => send({ message }),
               [50, 250, 2000].includes(input.limit) ? input.limit : 50,
+              undefined,
+              (page, origin) => send({ page, origin }),
             );
         const parsed = schema.safeParse(result);
         if (!parsed.success || JSON.stringify(parsed.data).length > 52000000)

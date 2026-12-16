@@ -5,6 +5,7 @@ import { concerns, type Site } from "../src/model.ts";
 function field(name: string, type = "string", fields?: unknown[]) {
   return { name, type, ...(fields ? { list: true, fields } : {}) };
 }
+const position = { name: "slot", type: "string", readonly: true };
 const editor = {
   media: { input: "public/images", output: "/images" },
   content: [
@@ -24,10 +25,15 @@ const editor = {
           field("description", "text"),
           field("h1"),
           field("body", "text"),
+          field("copy", "object", [position, field("text", "text")]),
           field("post", "boolean"),
           field("feature", "boolean"),
-          field("images", "object", [field("src", "image"), field("alt")]),
-          field("links", "object", [field("label"), field("url")]),
+          field("images", "object", [
+            position,
+            field("src", "image"),
+            field("alt"),
+          ]),
+          field("links", "object", [position, field("label"), field("url")]),
         ]),
       ],
     },
@@ -45,11 +51,14 @@ export function bundle(s: Site) {
       typeof data === "string" ? data : JSON.stringify(data, null, 2),
     );
   }
+  const media = new Map<string, string>();
   let index = 0;
   function image(src: string) {
     if (!src) return "";
+    if (media.has(src)) return media.get(src)!;
     const path = "/images/photo-" + ++index + "." + src.split(";")[0].slice(11);
     files["public" + path] = Buffer.from(src.split(",")[1], "base64");
+    media.set(src, path);
     return path;
   }
   const pages = s.pages
@@ -65,18 +74,44 @@ export function bundle(s: Site) {
         links,
         post,
         layout,
+        copy,
       }) => ({
         path,
         title,
         description,
         h1,
         body,
-        images: images.map((i) => ({ ...i, src: image(i.src) })),
-        links,
+        copy: copy?.map((item, i) => ({ ...item, slot: String(i) })),
+        images: images.map((item, i) => ({
+          ...item,
+          slot: String(i),
+          src: image(item.src),
+        })),
+        links: links.map((item, i) => ({ ...item, slot: String(i) })),
         post,
         feature: layout === "feature",
       }),
     );
+  const layouts = s.pages.filter((p) => p.strategy === "keep" && p.template);
+  write(
+    "migration/layouts.json",
+    Object.fromEntries(
+      layouts.map((p) => [
+        p.path,
+        {
+          ...p.template,
+          counts: {
+            copy: p.copy?.length ?? 0,
+            images: p.images.length,
+            links: p.links.length,
+          },
+        },
+      ]),
+    ),
+  );
+  files["render.ts"] = readFileSync(
+    new URL("../kit/render.ts", import.meta.url),
+  );
   write("content/site.json", {
     name: s.name,
     color: s.color,
@@ -157,7 +192,7 @@ ${s.files.length ? "Move or replace these linked files and test each old address
     "EDITING.md",
     `# Editing ${s.name}
 
-Open your Pages CMS invitation, choose Website and expand Pages. Edit Heading (h1), Body or Images. Add a link using a full web address. Keep existing paths unchanged. To add a post, add a page with a unique path like /news/spring, a title, heading and body, enable Post and link it from the homepage. Save, wait for the connected build and check your page. Ask an administrator to revert the last commit if needed.`,
+Open your Pages CMS invitation, choose Website and expand Pages. For preserved layouts, edit the text in Copy in its original order. Keep list items in place. Heading and Body apply to simple pages only. Replace photos in Images. Add a link using a full web address. Keep existing paths unchanged. To add a post, add a page with a unique path like /news/spring, a title, heading and body, enable Post and link it from the homepage. Save, wait for the connected build and check your page. Ask an administrator to revert the last commit if needed.`,
   );
   return zipSync(files, { level: 2 });
 }

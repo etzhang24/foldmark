@@ -20,7 +20,23 @@ const photo = z
   .string()
   .regex(/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/)
   .max(3000000);
-const page = z.object({
+const linkURL = z.union([web, z.string().regex(/^(mailto|tel):[^\s<>]+$/i)]);
+export const pageSchema = z.object({
+  template: z
+    .object({
+      css: z.string(),
+      bodyClass: z.string(),
+      tokens: z.array(
+        z.object({
+          tag: z.string(),
+          attrs: z.record(z.string(), z.string()).optional(),
+          index: z.number().int().optional(),
+          closing: z.boolean().optional(),
+        }),
+      ),
+    })
+    .optional(),
+  copy: z.array(z.object({ text })).optional(),
   path,
   status: z.number().int(),
   title: text,
@@ -33,7 +49,7 @@ const page = z.object({
   post: z.boolean(),
   body: text,
   images: z.array(z.object({ src: photo, alt: text })).max(100),
-  links: z.array(z.object({ label: text, url: web })),
+  links: z.array(z.object({ label: text, url: linkURL })),
   issues: z.array(text),
   strategy: z.enum(["keep", "redirect", "drop"]),
   destination: z.string(),
@@ -53,9 +69,18 @@ export const schema = z
     color: z.string().regex(/^#[0-9a-f]{6}$/i),
     serif: z.boolean(),
     logo: photo.or(z.literal("")),
-    pages: z.array(page).min(1).max(4001),
+    pages: z.array(pageSchema).min(1).max(4001),
     baseline: z
-      .array(page.omit({ body: true, images: true, links: true, issues: true }))
+      .array(
+        pageSchema.omit({
+          template: true,
+          copy: true,
+          body: true,
+          images: true,
+          links: true,
+          issues: true,
+        }),
+      )
       .max(4001),
     robots: text,
     maps: z.array(z.object({ url: web, xml: z.string(), count: z.number() })),
@@ -70,7 +95,9 @@ export const schema = z
     "The address list is incomplete.",
   );
 export type Site = z.infer<typeof schema>;
-export type Page = z.infer<typeof page>;
+export type Page = z.infer<typeof pageSchema>;
+export const missingImage =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 export const sampleOrigin = "https://harborhouse.example";
 export function blank(path: string): Page {
   return {
@@ -106,15 +133,21 @@ export function project(origin: string, pages: Page[]): Site {
     serif: false,
     logo: "",
     pages,
-    baseline: pages.map(({ body, images, links, issues, ...meta }) => meta),
+    baseline: pages.map(
+      ({ template, copy, body, images, links, issues, ...meta }) => meta,
+    ),
     robots: "",
     maps: [],
     warnings: [],
   };
 }
 export function linkIssue(s: Site, l: Page["links"][number]) {
+  if (l.url === "https://giving.invalid/")
+    return "Add your organization’s secure donation link.";
+  if (URL.canParse(l.url) && new URL(l.url).hostname.endsWith(".invalid"))
+    return "Connect this item to its original service.";
   if (!l.label.trim()) return "Add link text.";
-  if (!web.safeParse(l.url).success)
+  if (!linkURL.safeParse(l.url).success)
     return "Enter a full address starting with https:// or http://.";
   const u = new URL(l.url);
   if (
@@ -138,6 +171,10 @@ export function concerns(s: Site, p: Page) {
       ? []
       : ["Choose a page to send visitors to."];
   const errors = [];
+  p.images.forEach((photo, i) => {
+    if (photo.src === missingImage)
+      errors.push("Replace missing photo " + (i + 1) + " in Photos.");
+  });
   if (
     !p.h1.trim() ||
     !p.title.trim() ||
@@ -153,10 +190,13 @@ export function concerns(s: Site, p: Page) {
   if (!p.reviewed)
     errors.push(
       ...p.issues,
-      ...(p.images.some((i) => !i.alt.trim())
+      ...(!p.template && p.images.some((i) => !i.alt.trim())
         ? ["Check photos without descriptions."]
         : []),
-      ...(p.links.some((l) =>
+      ...((!p.template ||
+        p.path === "/" ||
+        /donat|giving|register/.test(p.path)) &&
+      p.links.some((l) =>
         /donat|give|contribut|payment|book|register|sign up/i.test(
           l.label + " " + l.url,
         ),

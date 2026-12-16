@@ -1,3 +1,4 @@
+import { render } from "./render.ts";
 // Rebuild with Node 24. Only dist/ is public. Never serve the project root.
 import {
   readFileSync,
@@ -12,6 +13,7 @@ const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 const site = json("content/site.json"),
   map = json("migration/routes.json");
 const baseline = json("baseline/pages.json");
+const layouts = json("migration/layouts.json");
 const cms = json(".pages.yml");
 const live = process.argv.includes("--live");
 const host = new URL(map.origin).hostname;
@@ -95,7 +97,12 @@ for (const [i, entry] of json("baseline/sitemaps.json").entries()) {
 function link(url, label) {
   const u = new URL(url, map.origin);
   if (u.hostname === host && u.protocol === "http:") u.protocol = "https:";
-  if (!/^https?:$/.test(u.protocol) || u.username || u.password)
+  if (
+    u.hostname.endsWith(".invalid") ||
+    !/^https?:$/.test(u.protocol) ||
+    u.username ||
+    u.password
+  )
     throw Error("Check link: " + url);
   if (
     u.origin === map.origin &&
@@ -110,6 +117,30 @@ if (existsSync("public/images"))
   cpSync("public/images", "dist/images", { recursive: true });
 for (const p of pages.values()) {
   const images = p.images.map((i) => picture(i.src, i.alt));
+  if (layouts[p.path]) {
+    for (const [key, count] of Object.entries(layouts[p.path].counts)) {
+      const items = p[key] ?? [];
+      if (
+        items.length !== count ||
+        items.some((item, i) => item.slot !== String(i))
+      ) {
+        throw Error(
+          "Restore the original " + key + " order and count on " + p.path,
+        );
+      }
+    }
+    for (const item of p.links)
+      if (!/^(?:mailto|tel):/i.test(item.url)) link(item.url, item.label);
+    const html = render(
+      layouts[p.path],
+      p,
+      map.origin,
+      map.origin + p.path,
+      live,
+    );
+    writeFileSync("dist" + routes[p.path].file, html);
+    continue;
+  }
   const hero = p.feature ? images.shift() : "";
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(p.title)}</title><meta name="description" content="${esc(p.description)}"><link rel="canonical" href="${esc(map.origin + p.path)}">

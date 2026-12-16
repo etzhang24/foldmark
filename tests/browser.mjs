@@ -21,23 +21,43 @@ try {
   if (process.env.SCREEN) await p.screenshot({ path: "/tmp/move-screen.png" });
   const click = (name) => p.getByRole("button", { name, exact: true }).click();
   await click("Try a sample site");
-  await click("1 to review");
+  const frame = p.frameLocator("iframe");
+  const heading = frame.locator("h1");
+  await heading.fill("First revision");
+  await heading.press("Enter");
+  await click("Undo");
+  await frame.getByText("Welcome to Harbor House").waitFor();
+  await heading.fill("New home");
+  await heading.press("Enter");
+  await frame.locator("img").first().click();
+  await p.getByLabel("Photo description").fill("Garden");
+  await click("Done");
+  await click("Browse");
+  await frame.getByText("Our programs").click();
+  await frame.locator("h1").filter({ hasText: "Our programs" }).waitFor();
+  await p.locator(".picker").click();
   await p.locator(".row").first().click();
-  await p.getByLabel("Heading", { exact: true }).fill("New home");
+  await click("Edit");
+  await click("Finish");
+  await p.locator(".row").first().click();
+
   await p.getByText("Optional AI help").click();
   await click("Apply");
   await click("I’ve checked this page");
-  await click("Handoff");
   let dl = p.waitForEvent("download");
+  await click("Close");
+  await click("Save draft");
+  const file = await dl;
+  await click("Finish");
+  await click("Handoff");
+  dl = p.waitForEvent("download");
   await click("Download sample site");
   const files = unzipSync(await readFile(await (await dl).path()));
   assert.match(
     new TextDecoder().decode(files["content/site.json"]),
     /New home/,
   );
-  dl = p.waitForEvent("download");
-  await click("Save draft");
-  const file = await dl;
+
   await p.reload();
   await p.getByText("More options").click();
   await p.locator('input[accept=".json"]').setInputFiles({
@@ -45,7 +65,7 @@ try {
     mimeType: "application/json",
     buffer: await readFile(await file.path()),
   });
-  await p.getByText("New home", { exact: true }).last().waitFor();
+  await frame.getByText("New home", { exact: true }).waitFor();
   await p.reload();
   await p.setViewportSize({ width: 390, height: 844 });
   if (process.env.SCREEN) await p.screenshot({ path: "/tmp/move-phone.png" });

@@ -9,13 +9,12 @@ import {
   FolderOpen,
   CircleHelp,
   X,
-  Download,
   ChevronDown,
   LoaderCircle,
 } from "lucide-react";
-import { City, Clouds } from "./Scene.tsx";
+
 import { call, sample, save } from "./helpers.ts";
-import { schema, type Site } from "./model.ts";
+import { schema, project, type Site } from "./model.ts";
 import { Workspace } from "./Workspace.tsx";
 import "@fontsource-variable/geist";
 import "./style.css";
@@ -49,6 +48,21 @@ function App() {
     [loading, setLoading] = useState("");
   const abort = useRef<AbortController | null>(null);
   useEffect(() => {
+    if (location.search !== "?draft") return;
+    const controller = new AbortController();
+    abort.current = controller;
+    setLoading("Opening local draft…");
+    call("draft", {}, undefined, controller.signal)
+      .then((r) => {
+        if (!controller.signal.aborted) setSite(r.site);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setError("Reopen your saved file under More options.");
+      })
+      .finally(() => setLoading(""));
+  }, []);
+  useEffect(() => {
     if (!site) return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
@@ -75,8 +89,50 @@ function App() {
           { url, limit, xml: await file?.text() },
           setLoading,
           controller.signal,
+          (page, origin) => {
+            if (controller.signal.aborted) return;
+            setSite((current) => {
+              if (!current) {
+                const partial = project(origin, [page]);
+                partial.incomplete = true;
+                partial.warnings = [
+                  "Import was interrupted. Retry before moving.",
+                ];
+                return partial;
+              }
+              return {
+                ...current,
+                pages: [...current.pages, page],
+                baseline: [
+                  ...current.baseline,
+                  ...project(origin, [page]).baseline,
+                ],
+              };
+            });
+          },
         );
-        if (!controller.signal.aborted) setSite(r.site);
+        if (!controller.signal.aborted && r.site) {
+          const complete = r.site;
+          setSite((current) =>
+            current
+              ? {
+                  ...complete,
+                  pages: [
+                    ...current.pages,
+                    ...complete.pages.filter(
+                      (v) => !current.pages.some((t) => t.path === v.path),
+                    ),
+                  ],
+                  baseline: [
+                    ...current.baseline,
+                    ...complete.baseline.filter(
+                      (v) => !current.pages.some((t) => t.path === v.path),
+                    ),
+                  ],
+                }
+              : complete,
+          );
+        }
       }
     } catch (e) {
       if (!controller.signal.aborted)
@@ -87,41 +143,41 @@ function App() {
   }
   return (
     <>
-      <header className="bar">
-        <button
-          className="brand"
-          onClick={() => (site ? setModal("leave") : setModal("about"))}
-        >
-          <img src="/van.svg" alt="" />
-          Site Move Kit
-        </button>
-        <span className="credit">Columbia Software Solutions</span>
-        <div className="spacer" />
-        {site ? (
-          <button onClick={() => save(site)}>
-            <Download /> Save draft
+      {!site && (
+        <header className="bar">
+          <button
+            className="brand"
+            onClick={() => (site ? setModal("leave") : setModal("about"))}
+          >
+            <img src="/van.svg" alt="" />
+            Site Move Kit
           </button>
-        ) : (
+          <span className="credit">Columbia Software Solutions</span>
+          <div className="spacer" />
           <button onClick={() => setModal("about")}>How it works</button>
-        )}
-        <button className="outline" onClick={() => setModal("help")}>
-          <CircleHelp /> Help
-        </button>
-      </header>
+          <button className="outline" onClick={() => setModal("help")}>
+            <CircleHelp /> Help
+          </button>
+        </header>
+      )}
       {site ? (
-        <Workspace site={site} update={setSite} />
+        <Workspace
+          site={site}
+          update={setSite}
+          leave={() => setModal("leave")}
+          progress={loading}
+        />
       ) : (
         <main className="start">
-          <Clouds />
           <section className="intro">
             <h1>
-              Move your website.
+              Move your
               <br />
-              <span>Keep your links.</span>
+              <em>nonprofit’s site.</em>
             </h1>
             <p>
-              Bring your nonprofit’s website to a new home you own.
-              <br className="wide" /> Start with a free, private preview.
+              Bring your pages, photos and links from Wix, Squarespace or
+              WordPress. Check a private copy before you switch.
             </p>
             {loading ? (
               <div className="entry">
@@ -212,7 +268,15 @@ function App() {
               </>
             )}
           </section>
-          <City />
+          <img
+            className="parcel"
+            src="/parcel.svg"
+            alt="An open moving box packed with website pages"
+          />
+          <footer className="signature">
+            <span>Built for nonprofits by Columbia Software Solutions</span>
+            <span>Free &amp; open source</span>
+          </footer>
         </main>
       )}
       {modal && (
@@ -228,6 +292,9 @@ function App() {
                 className="primary"
                 onClick={() => {
                   if (site && !save(site)) return;
+                  abort.current?.abort();
+                  setLoading("");
+                  history.replaceState(null, "", "/");
                   setSite(undefined);
                   setModal("");
                 }}
@@ -236,6 +303,9 @@ function App() {
               </button>
               <button
                 onClick={() => {
+                  abort.current?.abort();
+                  setLoading("");
+                  history.replaceState(null, "", "/");
                   setSite(undefined);
                   setModal("");
                 }}
