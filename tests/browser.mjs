@@ -26,6 +26,28 @@ async function openEditor(width = 1440, height = 900) {
   return page
 }
 
+async function landingNavigation() {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(10_000)
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto(app + '?demo')
+  await button(page, 'Open editor').click()
+  const headline = page.locator('.publicSite .hero h1')
+  const revision = 'Plant a garden with us.'
+  await headline.fill(revision)
+  await button(page, 'Back to Foldmark home').click()
+  const resume = button(page, 'Resume editing')
+  await resume.click()
+  assert.equal(await headline.textContent(), revision, 'Returning home preserves the draft')
+  await page.goBack()
+  await resume.waitFor()
+  await page.reload()
+  await resume.click()
+  assert.equal(await headline.textContent(), revision, 'The local draft survives a landing page reload')
+  await page.close()
+  console.log('Landing page, resume, browser back and saved draft passed')
+}
+
 async function editAndRelease() {
   const page = await openEditor()
   const headline = page.locator('.publicSite .hero h1')
@@ -110,6 +132,7 @@ async function mobile() {
 }
 
 try {
+  await landingNavigation()
   await editAndRelease()
   await importFixture()
   await mobile()
