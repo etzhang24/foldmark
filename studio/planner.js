@@ -205,7 +205,11 @@ const fieldOf = ({ label, type }) => ({ id: uid(), label, type })
 
 function destination(site, value) {
   if (value.startsWith('/')) {
-    if (/^\/(?!\/)[^\\?#\s]*$/.test(value) && site.pages.some((p) => p.path === value)) return value
+    if (/^\/(?!\/)[^\\?#\s]*$/.test(value)) {
+      const trim = (path) => path.replace(/\/$/, '') || '/'
+      const page = site.pages.find((p) => trim(p.path) === trim(value))
+      if (page) return page.path
+    }
     fail('Choose an existing page address like /programs or provide a complete HTTPS link.')
   }
   const url = URL.canParse(value) && new URL(value)

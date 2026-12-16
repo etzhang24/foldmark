@@ -151,6 +151,7 @@ export function startGesture(e, sid, id, edit, text) {
           )
         else cur.size = clamp(rnd(startSize * ratio), 0.5, 3)
       }
+      if (image) cur.h = clamp(rnd((cur.ratio ? w / cur.ratio : r.height * ratio) / unit), 0, 5000)
       el.style.transformOrigin = 'left top'
       el.style.transform =
         'scale(' +
@@ -206,7 +207,8 @@ export function startGesture(e, sid, id, edit, text) {
 // preserve the dragged spacing. Rows expand when text wraps on a smaller
 // screen, while objects deliberately placed on top of each other share rows.
 export function trackPlan(keys, frames, prefix = '') {
-  const active = keys.map((id) => [id, frames[prefix + id]])
+  const active = keys
+    .map((id) => [id, frames[prefix + id]])
     .filter(([, f]) => f?.x != null || f?.y != null)
   const rows = new Map()
   const points = new Set([0])
@@ -220,7 +222,18 @@ export function trackPlan(keys, frames, prefix = '') {
   for (const [id, f] of active) {
     const top = f.y || 0
     const from = index.get(top)
-    const to = f.h ? index.get(rnd(top + f.h)) : from + 1
+    let to = f.h ? index.get(rnd(top + f.h)) : lines.length + 1
+    // Older projects and newly proposed positions have no measured height.
+    // Let side-by-side elements span multiple rows until the next item below.
+    if (!f.h) {
+      const left = f.x || 0
+      for (const [, sibling] of active) {
+        const x = sibling.x || 0
+        const overlap = Math.min(left + (f.w || 100), x + (sibling.w || 100)) - Math.max(left, x)
+        if (sibling.y > top && overlap > 0.15 * Math.min(f.w || 100, sibling.w || 100))
+          to = Math.min(to, index.get(sibling.y))
+      }
+    }
     rows.set(id, from + ' / ' + Math.max(from + 1, to))
   }
   return { rows, gaps: lines.slice(1).map((p, i) => rnd(p - lines[i])) }
