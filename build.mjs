@@ -31,7 +31,11 @@ const source = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')
 await mkdir(dest, { recursive: true })
 await writeFile(
   dest + '/index.html',
-  '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Foldmark</title><meta name="referrer" content="no-referrer"><link rel="icon" href="data:,"></head><body style="margin:0"><div id="root"></div><script id="foldmark-code">' +
+  '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    (dest === 'pages-dist'
+      ? '<meta name="robots" content="noindex,nofollow"><meta name="description" content="Try Foldmark with a sample nonprofit website. Edit the homepage, add program search and keep your own copy.">'
+      : '') +
+    '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Foldmark</title><meta name="referrer" content="no-referrer"><link rel="icon" href="data:,"></head><body style="margin:0"><div id="root"></div><script id="foldmark-code">' +
     source +
     '</script><template id="licenses">\n' +
     notices.join('\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;') +
