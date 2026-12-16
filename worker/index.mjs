@@ -101,28 +101,31 @@ const rows = (list, fn) => (Array.isArray(list) ? list.filter(record).map(fn) : 
 const named = (obj) => ({ id: str(obj.id), name: str(obj.name) })
 function frame(data) {
   if (!record(data)) return undefined
-  return Object.fromEntries(
-    [
-      'x',
-      'y',
-      'w',
-      'size',
-      'color',
-      'align',
-      'bold',
-      'italic',
-      'layer',
-      'font',
-      'radius',
-      'fit',
-      'ratio',
-    ].flatMap((key) => {
-      const value = data[key]
-      if (typeof value === 'number' || typeof value === 'boolean') return [[key, value]]
-      if (typeof value === 'string' && value.length <= 16) return [[key, value]]
-      return []
-    }),
-  )
+  const result = {}
+  for (const key of [
+    'x',
+    'y',
+    'w',
+    'size',
+    'color',
+    'align',
+    'bold',
+    'italic',
+    'layer',
+    'font',
+    'radius',
+    'fit',
+    'ratio',
+  ]) {
+    const value = data[key]
+    if (
+      typeof value === 'number' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'string' && value.length <= 16)
+    )
+      result[key] = value
+  }
+  return result
 }
 
 // Project notes, complete pages, images, individual directory records, file
@@ -256,28 +259,43 @@ async function plan(req, env) {
     failure(429, 'Wait a minute before trying another change.')
   const key = await secret(env.OPENAI_API_KEY)
   if (!key || key === expected) failure(503, 'The OpenAI connection needs attention.')
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(30000),
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-    body: JSON.stringify({
-      model,
-      store: false,
-      reasoning_effort: 'none',
-      max_completion_tokens: 1800,
-      response_format: format,
-      messages: [
-        { role: 'system', content: instructions },
-        { role: 'user', content },
-      ],
-    }),
-  })
+  if (!/^[a-zA-Z0-9_-]{16,512}$/.test(key))
+    failure(503, 'The team API credential needs to be reconnected.')
+  const control = new AbortController()
+  const timer = setTimeout(() => control.abort(), 30000)
+  let response
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      redirect: 'manual',
+      signal: control.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({
+        model,
+        store: false,
+        reasoning_effort: 'none',
+        max_completion_tokens: 1800,
+        response_format: format,
+        messages: [
+          { role: 'system', content: instructions },
+          { role: 'user', content },
+        ],
+      }),
+    })
+  } catch (e) {
+    if (control.signal.aborted) failure(504, 'The model took too long. Try a shorter change.')
+    failure(502, 'Unable to reach OpenAI. Try again shortly.')
+  } finally {
+    clearTimeout(timer)
+  }
   if (!response.ok) {
-    await response.body?.cancel()
+    await response.body?.cancel().catch(() => {})
+    if (response.status === 401) failure(503, 'The project key could not be verified.')
+    if (response.status === 403) failure(503, 'The project needs access to this model.')
+    if (response.status === 400) failure(502, 'The model could not read the edit instructions.')
     if (response.status === 429)
       failure(429, 'OpenAI is at its usage limit. Try a local command or retry later.')
-    if ([401, 403, 404].includes(response.status))
+    if (response.status === 404)
       failure(503, 'The OpenAI connection needs attention. Try a local command.')
     failure(502, 'OpenAI could not prepare a plan. Try a local command or retry later.')
   }
