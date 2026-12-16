@@ -39,6 +39,7 @@ async function editAndRelease() {
   await headline.fill(revision)
   await headline.blur()
 
+  await button(page, 'Builder').click()
   const request = page.getByLabel('Build request', { exact: true })
   await request.fill('Add photos to board members')
   await request.press('Enter')

@@ -202,3 +202,15 @@ test('reject stale selection, unsafe visual requests and invalid destinations at
   )
   assert.deepEqual(site, before)
 })
+
+test('The volunteer page can be tailored in one proposal and reached by its canonical route', () => {
+  const result = propose([
+    { op: 'page', name: 'Volunteer' },
+    { op: 'edit', page: 'Volunteer', section: 'Volunteer with us', element: 'body', text: 'Join a planting day.' },
+    { op: 'edit', page: 'Volunteer', section: 'Before you arrive', element: 'body', text: 'Bring water.' },
+    { op: 'box', type: 'button', text: 'Volunteer', page: 'Home', section: 'Programs', url: '/volunteer/' },
+  ], '', example())
+  assert.equal(result.site.actions.at(-1).url, '/volunteer')
+  assert.equal(result.site.pages.at(-1).sections[0].body, 'Join a planting day.')
+  assert.equal(result.site.pages.at(-1).sections[1].body, 'Bring water.')
+})

@@ -164,3 +164,16 @@ test('Responsive grid preserves overlaps and lets a longer paragraph push its bu
   assert.equal(grid.rows.get('image'), '1 / 6')
   assert.deepEqual(trackPlan(ids, frames, 'm_').gaps, [255, 37, 12, 8])
 })
+
+test('Old unmeasured placements keep the image beside the headline', async () => {
+  const { trackPlan } = await import('../studio/geometry.js')
+  const frames = {
+    title: { x: 0, y: 0, w: 49 },
+    image: { x: 48, y: 2.6, w: 44 },
+    body: { x: 0, y: 28, w: 43 },
+    action: { x: 0, y: 40, w: 20 },
+  }
+  const grid = trackPlan(Object.keys(frames), frames)
+  assert.equal(grid.rows.get('title'), '1 / 3')
+  assert.equal(grid.rows.get('image'), '2 / 5')
+})
