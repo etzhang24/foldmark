@@ -1,47 +1,29 @@
 {
-  "name": "site-move-kit",
+  "name": "foldmark",
   "version": "0.1.0",
-  "description": "A local, volunteer-friendly migration kit for nonprofit websites",
-  "scripts": {
-    "dev": "vite build && node --watch server/main.ts",
-    "start": "node server/main.ts",
-    "build": "tsc && vite build",
-    "test": "node --test tests/*.test.ts",
-    "test:browser": "npm run build && node tests/browser.mjs",
-    "format": "prettier --write src server shared tests kit",
-    "check": "prettier --check src server shared tests kit && npm test && npm run build",
-    "build:pages": "vite build --mode pages --base /site-move-kit/ --outDir pages-dist"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "MIT",
+  "private": true,
   "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:pages": "node build.mjs --pages",
+    "start": "node serve.mjs",
+    "dev": "npm run build && npm start",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "check": "npm test && npm run build",
+    "build:site": "node render.mjs"
+  },
   "dependencies": {
-    "@fontsource-variable/geist": "^5.3.1",
-    "cheerio": "^1.2.0",
-    "domhandler": "^5.0.3",
-    "fflate": "^0.8.4",
-    "ipaddr.js": "^2.5.0",
-    "lucide-react": "^1.93.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "robots-parser": "^3.1.2",
-    "sharp": "^0.35.6",
-    "zod": "^4.6.7"
+    "@fontsource-variable/fraunces": "5.2.9",
+    "@fontsource/geist-sans": "5.2.5",
+    "fflate": "0.8.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "playwright": "^1.66.0",
-    "prettier": "^3.10.3",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.4"
-  },
-  "engines": {
-    "node": ">=24.14"
-  },
-  "overrides": {
-    "css-what": "8.1.0"
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0-alpha-2026-11-18"
   }
 }

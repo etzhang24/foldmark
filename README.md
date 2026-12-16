@@ -1,52 +1,71 @@
-# Site Move Kit
+# Foldmark
 
-Preview a nonprofit website, edit a copy and give a volunteer a checked project for the organization's own hosting. The kit never changes DNS, creates accounts, collects old passwords or publishes a site.
+A visual editor for the person updating the website after the developer has left.
 
-## [Open Site Move Kit](https://columbiasoftwaresolutions.github.io/site-move-kit/)
+Click a headline to change it. Drag a section to move it. If a board directory needs headshots, ask Builder to add a photo field. The field stays in the editor and works for everyone added later.
 
-Choose **Try a sample site**, **Open saved draft** or **More options → WordPress XML**. The GitHub Pages edition reads these files and creates downloads in your browser. It does not upload your draft. Save before closing the tab.
+## Run the editor
 
-Choose **Import full site** to open the private importer. **More options → Try a URL directly** accepts public HTTPS addresses when the site allows it. The browser needs permission to read the site and its crawl rules across domains (CORS). The browser skips redirects and allows only the original site and selected Wix, Squarespace and WordPress asset hosts. Many sites block these requests.
+For a ready-to-run copy, [download the standalone editor](https://github.com/etzhang24/foldmark/raw/refs/heads/main/Foldmark.html) and open it in a current browser.
 
-### When the browser cannot read your site
-
-**For a quick preview of one page**, open the public page in Chrome or Edge and scroll through it to load its photos. Choose **Save Page As → Webpage, Single File** if available. In the hosted editor, choose **Preview one page** and open the .mhtml file. The kit reads the saved copy on your device. Missing resources stay missing until replaced. Avoid pages with private or signed-in information. You can edit and save a preview, but a single page cannot unlock a site handoff.
-
-**For the full website**, use a private importer.
-
-1. [Open the private importer in GitHub Codespaces](https://codespaces.new/columbiasoftwaresolutions/site-move-kit?quickstart=1). Sign in to GitHub and create a Codespace. Check your included usage and billing settings first. Compute and storage can incur charges.
-2. Wait for setup. If the app does not open automatically, use **Ports → Site Move Kit (4173) → Open in Browser**. Keep the port private. Enter the web address in the app. The importer reads the site from your GitHub workspace.
-3. **Save draft** to your device and use **Open saved draft** in the Pages edition to continue. [Stop the Codespace](https://github.com/codespaces) when done and delete it when you no longer need its storage or verification key.
-
-### Optional offline editor and local importer
-
-Install [Node.js](https://nodejs.org/) 24.14 or newer. On macOS, double-click **Open Site Move Kit.command** from a trusted checkout. For other systems, run these commands in the project folder.
+To develop locally, use Node.js 24.14+ and npm. From the root of this fork run
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open [Site Move Kit](http://127.0.0.1:4173). Keep the terminal open while you work. Press Control+C to stop. Use the exact loopback address shown above.
+Open [the local editor](http://127.0.0.1:4317). For a standalone copy, run `npm run build` and open `dist/index.html` in a current browser. The editor, fonts, example and illustrations are in one file. No account or model is required. The sample is fictional.
 
-## Using the editor
+## Try a real handoff
 
-1. Choose **Try a sample site**. Select the illustration and expand **Optional AI help** to review an example description. Apply it or dismiss it. Choose **Finish**, review the giving reminder, mark the page checked and choose **Handoff** to download the example.
-2. For your own project, enter the homepage address or choose **More options → WordPress XML**. Use only content you have permission to move. The crawler reads public pages and images. The old website and asset hosts see requests from your browser, Codespace or local importer.
-3. In **Edit**, select the words you want to change and type. Press Enter or click away to finish. Escape cancels, and Undo restores the previous change. Click a photo to replace it or a link to change its destination. In **Browse**, internal links open the draft and external links open real websites. Choose **Original** on desktop to compare with the source, or **Settings → See original** on smaller screens. Choose **Stop here** to save a partial draft during a long import. Use the page name in the top bar to switch pages, **Settings** to edit metadata or redirects, and **Finish** for checks. Keep the old site running. Check actual donation and registration destinations before signing off.
-4. **Save draft** downloads a local project. Reopen it from **More options → Saved draft**. There is no autosave or share server. To preload a local project after building, run node server/main.ts path/to/file.move.json and visit [the draft](http://127.0.0.1:4173/?draft). Use a private channel to share files. **Handoff** lets you print a summary even before review is complete.
-5. For a real site, the domain administrator adds the displayed TXT record. Some providers append the zone automatically. For example, enter only _site-move.www if the provider appends example.org. Verify and download using the same browser profile, Codespace or local account that generated the value. The Pages app keeps the challenge in browser storage and sends the record name to Cloudflare DNS only when you click **Verify and download**. The Node importer keeps its ownership key at ~/.site-move-kit/secret. Keep it private. Remove the TXT record once the project has been delivered.
+1. In the sample, enter **Add photos to board members** in Builder. Review the plan, apply, and open a person's record. Upload a headshot and give it a description.
+2. In **Content → Events**, edit an event. Both the homepage and Events use that record. In Preview, set a date after the event. It disappears from both pages while remaining in Content.
+3. Try **Create a volunteer page**. Add your approved signup destination, a meeting point, and anything volunteers should bring. A button can be shared across the whole site. It can switch to a waitlist URL or show a message after a closing date.
+4. Try **Add a Resources collection with Phone and Address; Make Resources searchable**. Add a second text field for a translated description. A visitor can search across the entries. For a business, try **Add a Services collection with Price and Description**.
+5. In the top-left project menu, choose **Make a handoff copy**. This creates a private, standalone editor containing this draft. Changes to that copy are independent. Use **Save project file** to exchange a smaller JSON file. Import it later to keep editing.
 
-## What the volunteer gets
+## Bring an existing site
 
-Unzip the bundle into a fresh, private directory. Read HANDOFF.md before connecting anything. It includes the original page metadata and sitemaps, an address inventory, editable JSON, mirrored photos, Pages CMS configuration, a Cloudflare Worker and a static page generator. Only the public output directory belongs in the asset binding. Keep source and backups private.
+**Import site** accepts a Foldmark project, a Site Move Kit draft, WordPress XML, pasted HTML, or a batch of saved HTML pages and local JPEG, PNG and WebP files. Select the homepage and the other pages together. An index.html file goes first. Public HTTPS imports read one page where the original host permits cross-origin requests. For a larger capture, the original [migration tool](https://github.com/etzhang24/foldmark/tree/afef9a7c50200aad94f27bf4b0cb1d1263749712) is preserved in the fork history. Run it separately, then import its saved draft here.
 
-Run npm install and npm run build in that directory. The build exercises the Worker router against local HTML and checks content fields and captured routes. It reports changed titles and descriptions. Run npm run preview to check the generated site locally before connecting your accounts. The preview build blocks indexing. Use npm run live only with owner approval. Follow HANDOFF.md for deployment and rollback. Run npm run verify to check real HTTPS responses after the switch. Verify both the www and bare host manually if you use both. One project serves one hostname.
+The importer builds an editable interpretation. It can infer some repeated cards and directory tables, share links and flag missing media. Review the results. It doesn't copy original code, scripts, custom styling, private data stores, forms or payment processing. Use approved external services for registration, giving, appointments, videos and documents. Keep participant data and credentials out of public site content.
 
-## Limits of this pilot
+## Edit and release
 
-- Designed for small public sites with readable HTML. No script rendering, .wpress archive reader or authenticated import. WordPress XML imports published pages and posts and needs manual media review. Large or dynamic Wix and Squarespace sites may need a separate migration.
-- The editor and exporter share a sandbox-compatible renderer. It preserves supported sections, external and inline styles, navigation, background images, photos, text and selected WOFF2 fonts. Site scripts never run. Some menus become native disclosure controls, video becomes a poster or direct link, and forms are previews until connected to a service. Payment processing, account areas, search, analytics, live data and animations require separate work. Fonts, dynamic lists, embeds, mobile breakpoints and images can differ or be missing. Check permission to reuse artwork, fonts and themes before publishing. Review these items manually. Link out to an approved payment processor. The simple layout remains available for plain HTML and WordPress XML. Older saved drafts cannot regain missing styles or images without importing the original site again. Rehome linked PDFs separately. Check rights, accessibility, tracking and search metadata before launch. Ranking and complete URL discovery are never guaranteed.
-- A capture reads the homepage and follows same-origin links and sitemap entries. Choose 50, 250 or 2,000 pages. The local crawler uses public IPv4, checks robots rules, spaces requests, limits HTML responses to 6 MB and images to 12 MB and imports up to 100 photos per page. A roughly 20 MB content budget and sitemap limits bound imports. Partial imports cannot be exported. A WordPress import allows up to 4,001 rows including ID aliases. Draft files must fit in 55 MB.
-- The TXT gate is a courtesy check in open-source software. Never expose the Node server publicly. Accounts, editor invitations, deployment and domain cutover require a volunteer. Live provider integration has not been certified. Test private builds and recovery before moving a real site.
-- No API key, telemetry or inference bill. See [AI options](AI.md) and [contributing](CONTRIBUTING.md). MIT covers this code, not imported content, names or third-party assets. Geist fonts are distributed under the SIL Open Font License.
+- **Pages** contains the section order. Drag a row or use the movement buttons in its panel. Select a section on the site to change its layout, background, spacing, size and visibility dates.
+- **Content** manages collections and shared buttons. An edit applies to every place that uses that record. Auto-archive uses the first date field and the visitor's local calendar. Date ranges are inclusive. Scheduled or expired sections still exist in public HTML. Hide a section explicitly to exclude it from a new build.
+- **Design** sets the name, logo, palette, heading font and navigation button for the site.
+- **History** holds ten local snapshots. The last draft autosaves in IndexedDB when available. Save project files as backups. A browser draft, an editor handoff, and a live release are separate.
+- **Review** flags missing links, dates, image descriptions and route conflicts. Check each destination and manually test submission or payment in the provider's test environment. Upload the **contents** of the public ZIP to a static host serving the root of a domain. The ZIP includes a redirect file and route map. Configure redirects separately if the host ignores `_redirects`.
+- **Review → Verify published pages** checks each page's revision marker over HTTPS. If the host blocks cross-site checks, supply HTML files saved from the deployed site. The marker identifies a project revision. It cannot confirm successful payments, form delivery, or that a host hasn't modified the HTML. Keep the previous release for rollback.
+
+## Connect a local project to a repository
+
+Use a dedicated Foldmark JSON file in a private checkout. Set `FOLDMARK_PROJECT` to the path of that existing file before running `npm run dev`. Use **Import site → Open connected project**. The project menu offers an explicit write back to that file with a revision check and previous-file backup. Refreshing the browser restores a local draft only. Reopen the connected project to reconnect. No Git command, push, or public deployment runs in the editor.
+
+For a CI build with that file, run `npm run build:site -- /path/to/site.json` in a clean checkout. Publish only `public-site/`. An optional second argument names a fresh output directory. The build refuses to replace a nonempty directory. A repository can keep using its normal review and deployment process. This contract applies to Foldmark JSON, not arbitrary React components or an existing Pages CMS configuration.
+
+## Builder
+
+By default, an offline command parser maps requests to a limited set of tools. Separate up to ten changes with semicolons. A failed step leaves the draft intact. A preview must be accepted before a change is applied.
+
+- **Move Events above Programs**
+- **Add a banner saying Registration is open until 2027-06-30**
+- **Add a FAQ section; Reuse the Donate button**
+- **Add a link field called Website to Board members**
+- **Make Programs searchable**
+
+For broader wording, the optional local server accepts `FOLDMARK_ENDPOINT` (a full HTTPS or loopback chat completions URL), `FOLDMARK_MODEL` and `FOLDMARK_KEY` from the environment. The provider must support JSON mode. Set these privately on the server. Choose the connected model in the expanded Builder to send a request and an outline of the site, including page and section titles, collection field names and button labels. Do not put confidential information in prompts or labels. Provider charges can apply. Both modes use the same validated actions. Neither can execute generated code or publish.
+
+## Development
+
+```sh
+npm run check
+npx playwright install chromium
+npm run test:browser
+```
+
+The browser test accepts a Chromium executable via `CHROME`. For a static build use `npm run build:pages` and `PAGES_URL=build npm run test:browser`. Host only the generated editor or the published site, never the local bridge, backups, or project source.
+
+Foldmark is an independent rebuild of [Site Move Kit](https://github.com/columbiasoftwaresolutions/site-move-kit). The active product lives in `studio/` and the root build, server and renderer. Earlier migration code remains for reference in `src/`, `kit/`, `server/` and `shared/`. To use the legacy importer, open its pinned version linked above in a separate checkout. MIT covers project code. Fonts retain their own licenses. Use only content you have permission to publish.
