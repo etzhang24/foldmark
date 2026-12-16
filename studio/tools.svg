@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 280 155" width="280" height="155" role="img" aria-labelledby="can-title">
+  <title id="can-title">A green watering can filled with garden flowers</title>
+  <defs>
+    <g id="spray">
+      <path fill="none" stroke="currentColor" stroke-width="3.5" d="M0 0Q5-34-13-80"/>
+      <path fill="currentColor" d="M-2-22Q-23-22-33-45-15-50-2-22ZM-4-39Q3-60 29-62 22-42-4-39ZM-7-53Q-39-57-38-83-16-81-7-53Z"/>
+    </g>
+    <g id="cosmos">
+      <path fill="currentColor" d="M-9-2C-34-6-24-27-6-11-19-32 5-34 3-12 6-34 30-22 13-6 35-16 33 11 12 5 32 15 15 34 7 13 8 34-19 27-8 10-21 30-36 6-9-2Z"/>
+      <circle r="10" fill="#123b34"/>
+      <path stroke="#ffbc28" stroke-width="2" d="M-4-4h1m5-1h2m-9 7h1m4-3h1m2 6h1"/>
+    </g>
+  </defs>
+  <path fill="none" stroke="#124e43" stroke-width="13" d="M92 132C4 121 19 44 77 77M86 94C67 24 175 8 171 91"/>
+  <path fill="none" stroke="#1d614b" stroke-width="3" d="M121 98Q118 48 154 17M104 86 85 40M148 98Q148 61 177 48"/>
+  <use xlink:href="#spray" color="#789b37" transform="translate(128 87) rotate(42) scale(.83)"/>
+  <use xlink:href="#spray" color="#31734c" transform="translate(111 88) rotate(-27) scale(.89 .71)"/>
+  <use xlink:href="#spray" color="#1d573e" transform="translate(112 95) rotate(12) scale(.8)"/>
+  <use xlink:href="#cosmos" color="#ffbf2c" transform="translate(128 33) rotate(14) scale(1.04)"/>
+  <use xlink:href="#cosmos" color="#ef5d2c" transform="translate(83 45) scale(.85)"/>
+  <use xlink:href="#cosmos" color="#fcf0b9" transform="translate(177 54) scale(.7)"/>
+  <path fill="#218073" d="m74 76 101-3-1 33 64-55 6 8-69 79-99 4Z"/>
+  <path fill="#114e47" d="M139 75 175 74 174 109 237 52 241 58 175 140 147 139Z"/>
+  <path fill="#5da591" d="M70 71 178 70 180 81 70 84ZM71 135 176 131 177 144 73 146ZM165 101 232 50 236 55 164 113Z"/>
+  <path fill="#f4ac36" d="m224 54 7-21 28 25-21 7Z"/>
+  <path fill="#133f3b" d="m229 33 6-5 28 25-4 7Z"/>
+  <path fill="#ffcb4a" d="M91 94 96 94 97 126 92 126Zm15-1 4 1 1 32-4 1Z"/>
+  <path fill="#0b574b" d="M128 90h6l-1 37-5 1Z"/>
+</svg>

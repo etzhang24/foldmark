@@ -1,0 +1,334 @@
+import React, { useState } from 'react'
+import { Btn, Field, I, Modal } from './ui.jsx'
+import { find, saveFile, pathName } from './data.js'
+import { safeLink, live, audit, bundle, verifyFiles, releaseId } from './release.js'
+import { htmlForPage } from './Public.jsx'
+import { importFiles, importSource, importUrl } from './import.js'
+import { blank, uid, block } from './model.js'
+
+export function Imports({ close, replace, api, status }) {
+  const [value, set] = useState(''),
+    [raw, paste] = useState(''),
+    [busy, wait] = useState(false),
+    [error, report] = useState(''),
+    [site, choose] = useState(null),
+    [rev, connect] = useState('')
+  async function read(work) {
+    report('')
+    wait(true)
+    connect('')
+    choose(null)
+    try {
+      choose(await work())
+    } catch (e) {
+      report(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <Modal title="Import site" close={close}>
+      {site ? (
+        <>
+          <div className="summary">
+            <b>{site.name}</b>
+            <p>
+              {site.pages.length} pages · {site.collections.length} collections ·{' '}
+              {site.actions.length} buttons
+            </p>
+          </div>
+          {site.notes.slice(0, 4).map((x, i) => (
+            <p className="hint" key={i}>
+              {x}
+            </p>
+          ))}
+          <p>Your current draft will move to History on this device.</p>
+          <div className="row end">
+            <Btn onClick={() => choose(null)}>Back</Btn>
+            <Btn
+              className="primary"
+              onClick={() => {
+                replace(site, rev)
+                close()
+              }}
+            >
+              Open project
+            </Btn>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>
+            Bring in a site you own or have permission to edit. Imported pages take on a new layout.
+            Review photos and reconnect forms before launch.
+          </p>
+          <fieldset disabled={busy}>
+            <label className="drop">
+              <I n="upload" size={24} />
+              <b>Choose files</b>
+              <span>
+                Foldmark or Site Move Kit JSON, WordPress XML, or HTML pages with local images
+              </span>
+              <input
+                aria-label="Import files"
+                type="file"
+                multiple
+                accept=".json,.html,.htm,.xml,.png,.jpg,.jpeg,.webp"
+                onChange={(e) => {
+                  const files = [...e.target.files]
+                  e.target.value = ''
+                  if (files.length) read(() => importFiles(files))
+                }}
+              />
+            </label>
+            {status.project && (
+              <Btn
+                className="border full"
+                i="folder"
+                onClick={() =>
+                  read(async () => {
+                    const p = await api('project')
+                    connect(p.revision)
+                    return p.site
+                  })
+                }
+              >
+                Open connected project
+              </Btn>
+            )}
+            <Field label="Import one public page" placeholder="https://…" value={value} set={set} />
+            <div className="row">
+              <small>
+                Requires cross-site access. If blocked, save the page as HTML and choose the file
+                above.
+              </small>
+              <Btn
+                className="border"
+                disabled={!value.trim()}
+                onClick={() => read(() => importUrl(value))}
+              >
+                Read URL
+              </Btn>
+            </div>
+            <details>
+              <summary>Paste HTML</summary>
+              <Field label="Page source" value={raw} set={paste} type="area" />
+              <Btn
+                className="border"
+                disabled={!raw.trim()}
+                onClick={() => read(() => importSource(raw))}
+              >
+                Read HTML
+              </Btn>
+            </details>
+          </fieldset>
+          {busy && <p>Reading your site…</p>}
+          {error && (
+            <p className="warn" role="alert">
+              {error}
+            </p>
+          )}
+        </>
+      )}
+    </Modal>
+  )
+}
+
+export function NewPage({ ctx, close, newSite }) {
+  const { change, replace, go, site } = ctx
+  const [name, set] = useState('')
+  const path = pathName(name)
+  const invalid = !newSite && site.pages.some((p) => p.path === path)
+  function create() {
+    const sec = block('hero', { title: name.trim(), body: 'Write your introduction here.' })
+    if (newSite) {
+      const fresh = blank(name.trim())
+      fresh.pages[0].sections.push(sec)
+      replace(fresh)
+    } else {
+      const id = uid()
+      change((d) => d.pages.push({ id, name: name.trim(), path, description: '', sections: [sec] }))
+      go(id)
+    }
+    close()
+  }
+  return (
+    <Modal title={newSite ? 'New site' : 'New page'} close={close}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          create()
+        }}
+      >
+        <Field label={newSite ? 'Site name' : 'Page name'} value={name} set={set} autoFocus />
+        {newSite ? (
+          <p>Your current project will move to History on this device.</p>
+        ) : (
+          <p>{invalid ? 'Choose a unique name for this page.' : 'Page address · ' + path}</p>
+        )}
+        <div className="row end">
+          <Btn onClick={close}>Cancel</Btn>
+          <button className="btn primary" disabled={!name.trim() || invalid}>
+            {newSite ? 'Create site' : 'Add page'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+export function Review({ ctx, close }) {
+  const { site, go, show, change, checkpoint, notify } = ctx
+  const [url, set] = useState(''),
+    [results, update] = useState([]),
+    [busy, wait] = useState(false),
+    [error, report] = useState('')
+  const issues = audit(site),
+    errors = issues.filter((x) => x.level === 'error').length
+  function build() {
+    try {
+      const zip = bundle(site, htmlForPage)
+      saveFile((pathName(site.name).slice(1) || 'site') + '.zip', zip, 'application/zip')
+      checkpoint('Exported ' + releaseId(site))
+      notify('Site ZIP prepared. Upload it to your host, then verify the live site.')
+    } catch (e) {
+      report(e.message)
+    }
+  }
+  async function verify(work) {
+    wait(true)
+    report('')
+    update([])
+    try {
+      update(await work())
+    } catch (e) {
+      report(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <Modal title="Review site" close={close}>
+      <div className="summary">
+        <b>{errors ? errors + ' things to fix' : site.name}</b>
+        <p>
+          {site.pages.length} pages · {site.redirects.length} redirects · Revision {releaseId(site)}
+        </p>
+      </div>
+      {issues.length === 0 && (
+        <p>Local checks passed. Test outside services before switching your domain.</p>
+      )}
+      {issues.map((x, i) => (
+        <div key={i} className={'issue ' + x.level}>
+          <I n="warning" />
+          <div>{x.message}</div>
+          {(x.pageId || x.actionId) && (
+            <Btn
+              className="border"
+              onClick={() => {
+                close()
+                if (x.actionId) show({ id: 'action', aid: x.actionId })
+                else {
+                  go(x.pageId)
+                  show({ id: 'page' })
+                }
+              }}
+            >
+              Edit
+            </Btn>
+          )}
+        </div>
+      ))}
+      {!!site.notes.length && (
+        <details>
+          <summary>Project notes ({site.notes.length})</summary>
+          {site.notes.map((n, i) => (
+            <p key={i}>{n}</p>
+          ))}
+        </details>
+      )}
+      <details>
+        <summary>Redirect old addresses ({site.redirects.length})</summary>
+        <p>
+          Set a permanent redirect on hosts that read a _redirects file. Use the included route map
+          elsewhere.
+        </p>
+        {site.redirects.map((r, i) => (
+          <div className="row compact" key={i}>
+            <input
+              aria-label="Old path"
+              placeholder="/old"
+              value={r.from}
+              onChange={(e) => change((d) => (d.redirects[i].from = e.target.value), 'from' + i)}
+            />
+            <I n="arrow" />
+            <input
+              aria-label="New path"
+              value={r.to}
+              onChange={(e) => change((d) => (d.redirects[i].to = e.target.value), 'to' + i)}
+            />
+            <Btn
+              i="trash"
+              label="Delete redirect"
+              onClick={() => change((d) => d.redirects.splice(i, 1))}
+            />
+          </div>
+        ))}
+        <Btn
+          i="plus"
+          className="border"
+          onClick={() => change((d) => d.redirects.push({ from: '', to: '/' }))}
+        >
+          Add redirect
+        </Btn>
+      </details>
+      <p>
+        Upload the unzipped site to the root of your host. Scheduled and expired content stays in
+        public HTML. Keep private information out.
+      </p>
+      <Btn i="download" className="primary full" disabled={errors > 0} onClick={build}>
+        Download site
+      </Btn>
+      <details>
+        <summary>Verify published pages</summary>
+        <p>
+          Compare the revision on each page with this draft. An exact match confirms the release,
+          not whether a donation or form went through.
+        </p>
+        <Field label="Public site" value={url} set={set} placeholder="https://…" />
+        <Btn
+          className="border"
+          disabled={!url || busy}
+          onClick={() => verify(() => live(site, url, AbortSignal.timeout(60000)))}
+        >
+          Check website
+        </Btn>
+        <p>
+          Sites that block cross-site reads can be checked using HTML files saved from the live
+          site.
+        </p>
+        <input
+          aria-label="Published HTML"
+          type="file"
+          accept=".html,.htm"
+          multiple
+          onChange={(e) => {
+            let f = [...e.target.files]
+            if (f.length) verify(() => verifyFiles(site, f))
+          }}
+        />
+        {busy && <p>Checking…</p>}
+        {results.map((r, i) => (
+          <p key={i} className={r.ok ? '' : 'warn'}>
+            {r.path} · {r.message}
+          </p>
+        ))}
+      </details>
+      {error && (
+        <p role="alert" className="warn">
+          {error}
+        </p>
+      )}
+    </Modal>
+  )
+}

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 280 155" width="280" height="155" role="img" aria-labelledby="book-title">
+  <title id="book-title">Wildflowers growing from an open book</title>
+  <defs>
+    <g id="stem">
+      <path fill="none" stroke="currentColor" stroke-width="4" d="M0 0Q15-33-9-87"/>
+      <path fill="currentColor" d="M5-20Q-19-20-24-43-5-43 5-20M3-36Q5-58 32-68 30-46 3-36ZM0-45Q-20-45-26-72-4-64 0-45ZM-6-70Q-25-88-9-106 1-92-6-70Z"/>
+    </g>
+    <g id="daisy">
+      <path fill="currentColor" d="M-5-7C-24-18-8-29-2-13-2-31 17-22 8-9 23-24 27-5 11-3 31-2 21 15 10 6 25 23 4 24 4 11 4 31-15 21-7 9-23 23-28 6-11 3-33 3-22-17-5-7Z"/>
+      <circle r="8" fill="#143e34"/>
+      <path stroke="#ffbd31" stroke-width="2.5" d="M-4-2h2m5 0h1m-5 5h2"/>
+    </g>
+    <path id="lines" fill="none" stroke="#91865d" stroke-width="1.4" d="M0 0Q33-9 63 2M0 7Q24-1 51 5M4 18Q32 9 67 21M5 25Q31 17 47 23M7 36Q40 28 67 38"/>
+  </defs>
+  <use xlink:href="#stem" color="#367d4d" transform="translate(118 83) rotate(-33) scale(.8)"/>
+  <use xlink:href="#stem" color="#296747" transform="translate(166 90) rotate(40) scale(.86)"/>
+  <path fill="none" stroke="#53863e" stroke-width="3" d="M143 98Q151 57 125 24M158 89Q153 54 179 38"/>
+  <use xlink:href="#daisy" color="#ffb626" transform="translate(125 29) scale(1.1)"/>
+  <use xlink:href="#daisy" color="#f95b2f" transform="translate(177 37) scale(.78)"/>
+  <path fill="#153f35" d="M13 72Q70 44 139 74 194 48 266 71L249 139Q175 132 150 149H131Q95 132 33 142Z"/>
+  <path fill="#327653" d="M17 70Q67 42 139 71 194 46 263 68L245 133Q182 126 146 146L127 144Q90 129 34 137Z"/>
+  <path fill="#e6aa4a" d="M26 62 132 63 195 52 254 64 240 128Q179 120 142 141 107 120 39 130Z"/>
+  <path fill="#fff6cf" d="M23 56Q73 36 138 65 181 37 254 59L236 123Q183 113 142 138 91 111 42 125Z"/>
+  <path fill="#f0d49c" d="M131 62 138 65 151 58 142 138Z"/>
+  <path fill="#f15e2a" d="M213 52 220 53 203 144 195 134 185 138Z"/>
+  <use xlink:href="#lines" transform="translate(48 70) rotate(5)"/>
+  <use xlink:href="#lines" transform="translate(231 69) scale(-1 1) rotate(4)"/>
+  <path fill="#164636" d="M155 112Q133 96 154 68 170 91 155 112M158 117Q158 91 187 90 176 114 158 117"/>
+  <path fill="#c3bf69" d="M154 79 157 110 153 96Z"/>
+  <path fill="#df552a" d="M50 66 64 64 66 81 54 84Z"/>
+</svg>
