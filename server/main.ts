@@ -1,3 +1,4 @@
+import { access } from "./access.ts";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -10,7 +11,7 @@ import { bundle } from "./export.ts";
 import { address } from "./network.ts";
 
 const port = Number(process.env.PORT || 4173);
-const host = "127.0.0.1:" + port;
+const { hosts, origin } = access(port);
 
 let busy = false;
 const mime: Record<string, string> = {
@@ -28,7 +29,7 @@ createServer(async (req, res) => {
     "Content-Security-Policy",
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
   );
-  if (req.headers.host !== host) {
+  if (!hosts.has(req.headers.host || "")) {
     res.writeHead(403).end();
     return;
   }
@@ -45,7 +46,7 @@ createServer(async (req, res) => {
     return;
   }
   if (
-    req.headers.origin !== "http://" + host ||
+    req.headers.origin !== origin ||
     req.method !== "POST" ||
     req.headers["content-type"] !== "application/json"
   ) {
@@ -116,7 +117,7 @@ createServer(async (req, res) => {
   }
   res.end();
 }).listen(port, "127.0.0.1", () => {
-  const url = "http://" + host;
+  const url = origin;
   console.log("Site Move Kit · " + url);
   if (process.env.OPEN_BROWSER === "1" && process.platform === "darwin")
     execFile("open", [url]);

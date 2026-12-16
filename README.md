@@ -1,8 +1,20 @@
 # Site Move Kit
 
-Preview a nonprofit website, edit a copy and give a volunteer a checked project for the organization's own hosting. This local pilot runs on one computer. It never changes DNS, creates accounts, collects old passwords or publishes a site.
+Preview a nonprofit website, edit a copy and give a volunteer a checked project for the organization's own hosting. The kit never changes DNS, creates accounts, collects old passwords or publishes a site.
 
-## Try it
+## [Open Site Move Kit](https://columbiasoftwaresolutions.github.io/site-move-kit/)
+
+Choose **Try a sample site**, **Open saved draft** or **More options → WordPress XML**. The GitHub Pages edition reads these files and creates downloads in your browser. It does not upload your draft. Save before closing the tab.
+
+Paste a public HTTPS address to try a direct import. The browser needs permission to read the site and its crawl rules across domains (CORS). It skips redirects and third-party image hosts other than the Wix image CDN. Many sites block these requests.
+
+### When the browser cannot read your site
+
+1. [Open the private importer in GitHub Codespaces](https://codespaces.new/columbiasoftwaresolutions/site-move-kit?quickstart=1). Sign in to GitHub and create a Codespace. Check your included usage and billing settings first. Compute and storage can incur charges.
+2. Wait for setup. If the app does not open automatically, use **Ports → Site Move Kit (4173) → Open in Browser**. Keep the port private. Enter the web address in the app. The importer reads the site from your GitHub workspace.
+3. **Save draft** to your device and use **Open saved draft** in the Pages edition to continue. [Stop the Codespace](https://github.com/codespaces) when done and delete it when you no longer need its storage or verification key.
+
+### Optional offline editor and local importer
 
 Install [Node.js](https://nodejs.org/) 24.14 or newer. On macOS, double-click **Open Site Move Kit.command** from a trusted checkout. For other systems, run these commands in the project folder.
 
@@ -13,11 +25,13 @@ npm run dev
 
 Open [Site Move Kit](http://127.0.0.1:4173). Keep the terminal open while you work. Press Control+C to stop. Use the exact loopback address shown above.
 
+## Using the editor
+
 1. Choose **Try a sample site**. Select the illustration and expand **Optional AI help** to review an example description. Apply it or dismiss it. Choose **Finish**, review the giving reminder, mark the page checked and choose **Handoff** to download the example.
-2. For your own project, enter the homepage address or choose **More options → WordPress XML**. Use only content you have permission to move. The crawler reads public pages and images. The old website and asset hosts see ordinary requests from your computer.
+2. For your own project, enter the homepage address or choose **More options → WordPress XML**. Use only content you have permission to move. The crawler reads public pages and images. The old website and asset hosts see requests from your browser, Codespace or local importer.
 3. In **Edit**, select the words you want to change and type. Press Enter or click away to finish. Escape cancels, and Undo restores the previous change. Click a photo to replace it or a link to change its destination. In **Browse**, internal links open the draft and external links open real websites. Use the page name in the top bar to switch pages, **Settings** to edit metadata or redirects, and **Finish** for checks. Keep the old site running. Check actual donation and registration destinations before signing off.
 4. **Save draft** downloads a local project. Reopen it from **More options → Saved draft**. There is no autosave or share server. To preload a local project after building, run node server/main.ts path/to/file.move.json and visit [the draft](http://127.0.0.1:4173/?draft). Use a private channel to share files. **Handoff** lets you print a summary even before review is complete.
-5. For a real site, the domain administrator adds the displayed TXT record. Some providers append the zone automatically. For example, enter only _site-move.www if the provider appends example.org. Use the same computer and OS account to verify and download. The local ownership key lives at ~/.site-move-kit/secret. Keep it private. Remove the TXT record once the project has been delivered.
+5. For a real site, the domain administrator adds the displayed TXT record. Some providers append the zone automatically. For example, enter only _site-move.www if the provider appends example.org. Verify and download using the same browser profile, Codespace or local account that generated the value. The Pages app keeps the challenge in browser storage and sends the record name to Cloudflare DNS only when you click **Verify and download**. The Node importer keeps its ownership key at ~/.site-move-kit/secret. Keep it private. Remove the TXT record once the project has been delivered.
 
 ## What the volunteer gets
 
@@ -30,5 +44,5 @@ Run npm install and npm run build in that directory. The build exercises the Wor
 - Designed for small public sites with readable HTML. No script rendering, .wpress archive reader or authenticated import. WordPress XML imports published pages and posts and needs manual media review. Large or dynamic Wix and Squarespace sites may need a separate migration.
 - Wix and supported pages with inline styles preserve sections, navigation, text and photos in a sandbox. The editor and exporter use the same layout renderer. No source scripts or remote fonts are executed or loaded. Fonts, CSS background images, interactive media, dynamic lists, forms, analytics and animations can differ or be missing. Review these items manually. Link out to an approved payment processor. The simple layout remains available for plain HTML and WordPress XML. Older saved drafts cannot regain missing styles or images without importing the original site again. Rehome linked PDFs separately. Check rights, accessibility, tracking and search metadata before launch. Ranking and complete URL discovery are never guaranteed.
 - A capture reads the homepage and follows same-origin links and sitemap entries. Choose 50, 250 or 2,000 pages. The local crawler uses public IPv4, checks robots rules, spaces requests, limits HTML responses to 6 MB and images to 12 MB and imports up to 100 photos per page. A roughly 20 MB content budget and sitemap limits bound imports. Partial imports cannot be exported. A WordPress import allows up to 4,001 rows including ID aliases. Draft files must fit in 55 MB.
-- The TXT gate is a guardrail in local software, not a hosted authorization service. Never expose this server on the internet. Accounts, editor invitations, deployment and domain cutover require a volunteer. Live provider integration has not been certified. Test private builds and recovery before moving a real site.
+- The TXT gate is a courtesy check in open-source software. Never expose the Node server publicly. Accounts, editor invitations, deployment and domain cutover require a volunteer. Live provider integration has not been certified. Test private builds and recovery before moving a real site.
 - No API key, telemetry or inference bill. See [AI options](AI.md) and [contributing](CONTRIBUTING.md). MIT covers this code, not imported content, names or third-party assets. Geist fonts are distributed under the SIL Open Font License.

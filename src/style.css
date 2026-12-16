@@ -881,3 +881,28 @@ label {
     font-size: 12px;
   }
 }
+.privateImporter {
+  margin-top: 10px;
+  color: var(--ink);
+}
+.privateImporter a {
+  padding-left: 0;
+  text-decoration: underline;
+}
+.privateImporter small {
+  display: block;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.signature a {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+@media (max-width: 560px) {
+  .bar .outline span,
+  .signature a,
+  .bar button:not(.outline) svg {
+    display: none;
+  }
+}

@@ -39,6 +39,25 @@ function Modal({
     </dialog>
   );
 }
+const pages = import.meta.env.MODE === "pages";
+const repo = "https://github.com/columbiasoftwaresolutions/site-move-kit";
+function PrivateImporter() {
+  return (
+    <div className="privateImporter">
+      <a
+        href="https://codespaces.new/columbiasoftwaresolutions/site-move-kit?quickstart=1"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Open private importer <ArrowUpRight />
+      </a>
+      <small>
+        Sign in to GitHub and enter the address again when Site Move Kit opens.
+        Uses your Codespaces quota. Stop the workspace when you finish.
+      </small>
+    </div>
+  );
+}
 function App() {
   const [site, setSite] = useState<Site>(),
     [modal, setModal] = useState(""),
@@ -48,7 +67,7 @@ function App() {
     [loading, setLoading] = useState("");
   const abort = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (location.search !== "?draft") return;
+    if (pages || location.search !== "?draft") return;
     const controller = new AbortController();
     abort.current = controller;
     setLoading("Opening local draft…");
@@ -149,14 +168,23 @@ function App() {
             className="brand"
             onClick={() => (site ? setModal("leave") : setModal("about"))}
           >
-            <img src="/van.svg" alt="" />
+            <img src={import.meta.env.BASE_URL + "van.svg"} alt="" />
             Site Move Kit
           </button>
           <span className="credit">Columbia Software Solutions</span>
           <div className="spacer" />
-          <button onClick={() => setModal("about")}>How it works</button>
-          <button className="outline" onClick={() => setModal("help")}>
-            <CircleHelp /> Help
+          <button
+            onClick={() => document.getElementById("Saved draft")?.click()}
+            disabled={!!loading}
+          >
+            <FolderOpen /> Open saved draft
+          </button>
+          <button
+            aria-label="Help"
+            className="outline"
+            onClick={() => setModal("help")}
+          >
+            <CircleHelp /> <span>Help</span>
           </button>
         </header>
       )}
@@ -217,9 +245,19 @@ function App() {
                     Preview my site <ArrowRight />
                   </button>
                 </form>
-                {error && <div role="alert">{error}</div>}
+                {error && (
+                  <div role="alert">
+                    {error}
+                    {pages && error.includes("private importer") && (
+                      <PrivateImporter />
+                    )}
+                  </div>
+                )}
                 <div className="privacy">
-                  <LockKeyhole /> No sign-up. Your live site won’t change.
+                  <LockKeyhole />{" "}
+                  {pages
+                    ? "Your live site won’t change. Some sites need GitHub to import."
+                    : "Your live site won’t change."}
                 </div>
                 <div className="choices">
                   <button onClick={() => setSite(sample())}>
@@ -251,6 +289,11 @@ function App() {
                           />
                         </button>
                       ))}
+                      {pages && (
+                        <button onClick={() => setModal("private")}>
+                          Private importer <ArrowUpRight />
+                        </button>
+                      )}
                       <label>
                         Page limit
                         <select
@@ -270,12 +313,14 @@ function App() {
           </section>
           <img
             className="parcel"
-            src="/parcel.svg"
+            src={import.meta.env.BASE_URL + "parcel.svg"}
             alt="An open moving box packed with website pages"
           />
           <footer className="signature">
             <span>Built for nonprofits by Columbia Software Solutions</span>
-            <span>Free &amp; open source</span>
+            <a href={repo} target="_blank" rel="noopener noreferrer">
+              Free &amp; open source ↗
+            </a>
           </footer>
         </main>
       )}
@@ -294,7 +339,7 @@ function App() {
                   if (site && !save(site)) return;
                   abort.current?.abort();
                   setLoading("");
-                  history.replaceState(null, "", "/");
+                  history.replaceState(null, "", import.meta.env.BASE_URL);
                   setSite(undefined);
                   setModal("");
                 }}
@@ -305,13 +350,22 @@ function App() {
                 onClick={() => {
                   abort.current?.abort();
                   setLoading("");
-                  history.replaceState(null, "", "/");
+                  history.replaceState(null, "", import.meta.env.BASE_URL);
                   setSite(undefined);
                   setModal("");
                 }}
               >
                 Discard draft
               </button>
+            </>
+          ) : modal === "private" ? (
+            <>
+              <h2>Import through GitHub</h2>
+              <p>
+                Use a private GitHub Codespace for websites that block browser
+                imports. Keep the forwarded port private.
+              </p>
+              <PrivateImporter />
             </>
           ) : modal === "about" ? (
             <>
@@ -325,7 +379,7 @@ function App() {
               <h3>2. Review your copy</h3>
               <p>
                 Check the new layout, fix text and photos, and choose where old
-                links go. Your draft stays on this computer.
+                links go. Save a draft to your device before closing the tab.
               </p>
               <h3>3. Get ready to move</h3>
               <p>
@@ -337,6 +391,15 @@ function App() {
           ) : (
             <>
               <h2>Need a hand?</h2>
+              <button onClick={() => setModal("about")}>
+                How it works <ArrowRight />
+              </button>
+              {pages && (
+                <>
+                  <h3>Can’t import from a web address?</h3>
+                  <PrivateImporter />
+                </>
+              )}
               <h3>Missing pages?</h3>
               <p>
                 Open More options to raise the 50-page limit or import a

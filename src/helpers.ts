@@ -85,7 +85,7 @@ export function download(data: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-export async function photo(file: File) {
+export async function photo(file: Blob) {
   const bmp = await createImageBitmap(file);
   const canvas = document.createElement("canvas");
   const scale = Math.min(1, 1440 / Math.max(bmp.width, bmp.height));
@@ -104,6 +104,10 @@ export async function call(
   signal?: AbortSignal,
   onPage?: (page: Page, origin: string) => void,
 ) {
+  if (import.meta.env.MODE === "pages") {
+    const { hosted } = await import("./hosted.ts");
+    return hosted(path, data, onProgress, signal, onPage);
+  }
   const res = await fetch("/" + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -113,7 +117,7 @@ export async function call(
   if (res.headers.get("content-type") === "application/zip")
     return { file: await res.blob() };
   if (!res.ok || !res.body)
-    throw Error("The local app is unavailable. Reopen Site Move Kit.");
+    throw Error("The importer is unavailable. Reopen Site Move Kit.");
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   const pending: string[] = [];
   while (true) {

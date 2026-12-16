@@ -304,7 +304,7 @@ export function Workspace({
           aria-label="Leave draft"
           onClick={leave}
         >
-          <img src="/van.svg" alt="" />
+          <img src={import.meta.env.BASE_URL + "van.svg"} alt="" />
         </button>
         <button className="picker" onClick={() => open("Pages")}>
           <span>{name(p)}</span>

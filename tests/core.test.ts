@@ -1,3 +1,4 @@
+import { access } from "../server/access.ts";
 import { tokenFor, verify } from "../server/ownership.ts";
 import { once } from "node:events";
 import { test } from "node:test";
@@ -221,4 +222,17 @@ test("generated Worker serves a private local preview and blocks missing sitemap
     "<urlset><url><loc>https://test.example/uncaptured</loc></url></urlset>",
   );
   assert.match(build().stderr, /Unmapped sitemap address/);
+});
+
+test("only a configured Codespace enables its exact forwarded origin", () => {
+  const local = access(4173, {});
+  assert.deepEqual([...local.hosts], ["127.0.0.1:4173"]);
+  assert.equal(local.origin, "http://127.0.0.1:4173");
+  const hosted = access(4173, {
+    CODESPACES: "true",
+    CODESPACE_NAME: "private-test",
+  });
+  assert.equal(hosted.origin, "https://private-test-4173.app.github.dev");
+  assert(hosted.hosts.has("private-test-4173.app.github.dev"));
+  assert(!hosted.hosts.has("other-4173.app.github.dev"));
 });

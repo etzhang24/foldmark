@@ -1,0 +1,13 @@
+{
+  "name": "Site Move Kit",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" }
+  },
+  "postCreateCommand": "npm ci && npm run build",
+  "postStartCommand": "nohup npm start > /tmp/site-move-kit.log 2>&1 < /dev/null &",
+  "forwardPorts": [4173],
+  "portsAttributes": {
+    "4173": { "label": "Site Move Kit", "onAutoForward": "openBrowser" }
+  }
+}

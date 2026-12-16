@@ -133,7 +133,9 @@ export function Handoff({
                   To unlock the files, ask the person who manages your web
                   address to add this TXT record in DNS. This proves ownership
                   without switching your site. Save your draft and reopen it on
-                  this computer when the record is ready.
+                  {import.meta.env.MODE === "pages"
+                    ? "this browser when the record is ready. Verification sends the record name to Cloudflare DNS."
+                    : "the same computer or Codespace when the record is ready."}
                 </p>
                 <label>
                   Name

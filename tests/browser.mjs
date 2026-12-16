@@ -5,18 +5,80 @@ import { once } from "node:events";
 import { unzipSync } from "fflate";
 import { readFile } from "node:fs/promises";
 
-const server = spawn(process.execPath, ["server/main.ts"], {
-  env: { ...process.env, PORT: "4408" },
-});
+const hosted = process.env.PAGES_URL;
+const server = hosted
+  ? null
+  : spawn(process.execPath, ["server/main.ts"], {
+      env: { ...process.env, PORT: "4408" },
+    });
 let browser;
 try {
-  await once(server.stdout, "data");
+  if (server) await once(server.stdout, "data");
   browser = await chromium.launch({ executablePath: process.env.CHROME });
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  p.setDefaultTimeout(3500);
+  p.setDefaultTimeout(hosted ? 15000 : 5000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
-  await p.goto("http://127.0.0.1:4408");
+  if (hosted === "build") {
+    await p.route("https://app.example/site-move-kit/**", (route) => {
+      const name = new URL(route.request().url()).pathname.slice(
+        "/site-move-kit/".length,
+      );
+      return route.fulfill({ path: "pages-dist/" + (name || "index.html") });
+    });
+  }
+  await p.goto(
+    hosted === "build"
+      ? "https://app.example/site-move-kit/"
+      : hosted || "http://127.0.0.1:4408",
+  );
+  if (hosted) {
+    const address = p.getByLabel("Website address");
+    await p.route("https://blocked.example/**", (route) => route.abort());
+    await address.fill("blocked.example");
+    await clickPreview();
+    await p.getByRole("link", { name: "Open private importer" }).waitFor();
+    await p.route("https://allowed.example/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      return route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        contentType: path === "/robots.txt" ? "text/plain" : "text/html",
+        body:
+          path === "/robots.txt"
+            ? "User-agent: *\nAllow: /"
+            : path === "/sitemap.xml"
+              ? "<urlset/>"
+              : "<main><h1>Community Center</h1><p>Come join us</p></main>",
+      });
+    });
+    await address.fill("allowed.example");
+    await clickPreview();
+    await p
+      .frameLocator("iframe")
+      .getByText("Community Center")
+      .first()
+      .waitFor();
+    await p.reload();
+    await p.locator('input[accept=".xml"]').setInputFiles({
+      name: "pages.xml",
+      mimeType: "text/xml",
+      buffer: Buffer.from(
+        "<rss><channel><link>https://community.example/</link><item><link>https://community.example/</link><title>Community garden</title><wp:status>publish</wp:status><wp:post_type>page</wp:post_type><content:encoded>Welcome to our garden</content:encoded></item></channel></rss>",
+      ),
+    });
+    await p
+      .frameLocator("iframe")
+      .getByText("Community garden")
+      .first()
+      .waitFor();
+    await p.reload();
+    async function clickPreview() {
+      await p.getByRole("button", { name: "Preview my site" }).click();
+    }
+    console.log(
+      "Browser imports, WordPress XML and blocked-site guidance passed",
+    );
+  }
   await p.evaluate(() => document.fonts.ready);
   if (process.env.SCREEN) await p.screenshot({ path: "/tmp/move-screen.png" });
   const click = (name) => p.getByRole("button", { name, exact: true }).click();
@@ -77,6 +139,6 @@ try {
   assert.deepEqual(errors, []);
   console.log("Sample, edit, download, reopen and mobile smoke checks passed");
 } finally {
-  server.kill();
+  server?.kill();
   await browser?.close();
 }

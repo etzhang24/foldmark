@@ -8,8 +8,9 @@
     "build": "tsc && vite build",
     "test": "node --test tests/*.test.ts",
     "test:browser": "npm run build && node tests/browser.mjs",
-    "format": "prettier --write src server tests kit",
-    "check": "prettier --check src server tests kit && npm test && npm run build"
+    "format": "prettier --write src server shared tests kit",
+    "check": "prettier --check src server shared tests kit && npm test && npm run build",
+    "build:pages": "vite build --mode pages --base /site-move-kit/ --outDir pages-dist"
   },
   "keywords": [],
   "author": "",
