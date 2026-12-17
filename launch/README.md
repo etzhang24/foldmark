@@ -14,7 +14,7 @@ Test every page on the new address before moving your domain. Check the layout o
 
 ## Move your domain when ready
 
-Keep your old site running and save your DNS records. If Cloudflare already manages the domain in this account, open **Workers & Pages**, select the Worker, then choose **Settings → Domains & Routes → Add → Custom Domain**. Enter the exact hostname you want visitors to use. Review any changes to existing records with your domain administrator. Protect email and verification records. If the domain is elsewhere, work with the administrator to [set up the domain in Cloudflare](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) first.
+Keep your old site running and save your DNS records. If Cloudflare already manages the domain in this account, open **Workers & Pages**, select the Worker, then choose **Domains → Add Domain**. On older dashboards, choose **Settings → Domains & Routes → Add → Custom Domain**. Select your domain and confirm the exact hostname you want visitors to use. Review any changes to existing records with your domain administrator. Protect email and verification records. If the domain is elsewhere, work with the administrator to [set up the domain in Cloudflare](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) first.
 
 Keep the workers.dev address enabled for future updates. In Foldmark, choose **Check domain** and confirm the pages and links at your public address before retiring your old site.
 
