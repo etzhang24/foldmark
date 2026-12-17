@@ -57,7 +57,7 @@ async function locate(auth,host){
   const signature=await sign(auth,'locate\n'+id+'\n'+host)
   const result=await fetch(reader,{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,host,signature}),
-    redirect:'error',credentials:'omit',signal:AbortSignal.timeout(8000)
+    redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(8000)
   })
   await result.body?.cancel()
 }

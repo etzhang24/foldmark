@@ -5,7 +5,7 @@ Your organization owns the Cloudflare account, website files, GitHub copy and do
 ## Set up hosting
 
 1. In [Foldmark](https://foldmark.columbia-software-solutions.workers.dev/), choose **Live site → Connect your website**. Copy the private code.
-2. Choose **Open Cloudflare**. Sign in to your organization’s Cloudflare and GitHub accounts. Choose a new Worker and a separate D1 database for this website. Cloudflare creates them for you.
+2. Choose **Open Cloudflare**. Sign in to your organization’s Cloudflare and GitHub accounts. Select **Create private Git repository**. Give your new project a name and leave the D1 database set to **Create new**. Use a separate database for each site. Cloudflare creates both for you.
 3. Paste your code into the **FOLDMARK_CODE** secret and choose **Deploy**. Keep the code out of GitHub, email and support messages.
 4. Visit the new **workers.dev** address once. Return to Foldmark and check that the detected address matches. If needed, choose **Enter address manually** and paste it.
 5. Choose who can publish and select **Connect this address**. Review your changes and publish when ready. Anyone who knows the new address can visit the published site.
