@@ -17,11 +17,11 @@ const shortDate = value => {
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : ''
 }
 const questions=[
-  ['Will my changes appear on our live site?', 'Saving and staging leave your live site alone. With a connected Cloudflare Pages project, designated staff can publish the staged version from Live site. Your organization owns the project and chooses when to connect its domain.'],
-  ['Who manages our hosting?', 'Your team keeps its own domain and hosting account. CSS can help set up a separate Cloudflare Pages project once. After that, your designated publishers can send updates without waiting for CSS. The site stays online independently of Foldmark.'],
+  ['Will my changes appear on our live site?', 'Saving and staging leave your live site alone. Once you connect your own Cloudflare project, designated staff can publish the staged version from Live site. Your organization owns the project and chooses when to connect its domain.'],
+  ['Who manages our hosting?', 'Your organization owns its hosting and domain. Open Live site to set up a new site in your Cloudflare and GitHub accounts. Your team can publish updates without CSS review, and the published site stays online even if you disconnect Foldmark.'],
   ['How can I share a preview?', 'In the editor, choose Staging to put a copy on a private team link. Only approved teammates can open it. For an outside reviewer, you can create a separate seven-day guest link. Anyone with that link can view the staged version until it expires, you revoke it, or you change the staged version.'],
   ['Can everyone on our team sign in?', 'You can request access for a staff-only email domain. Once approved, colleagues can sign in with their own work emails. If you use a shared provider like Gmail or a campus address, each person can apply individually.'],
-  ['Do I need a developer to get started?', 'You only need your email and public homepage address. You can leave your hosting and DNS settings alone. You may need help publishing the exported files.'],
+  ['Do I need a developer to get started?', 'Start with your work email and public homepage address. After CSS approves access, you can edit and preview without changing your hosting. The guided setup lets you test a new public address first. Only your domain administrator needs to approve a switch to your usual address.'],
   ['What happens to forms and donations?', 'Your live forms keep working as usual. Foldmark disables payments, form submissions and scripts in the editor. Some layouts may look different, and some exported images still load from the original site. Reconnect and test interactive features before publishing.'],
   ['How will I know when I’m approved?', 'Sign back in with the same email and check Your websites. Once approved, you’ll see Open workspace beside your site. If your team already uses Foldmark, try your staff email first.']
 ]

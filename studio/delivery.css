@@ -41,3 +41,26 @@
   .fmDelivery .fmDeliveryKey .btn {flex:none}
   .fmDelivery dl {grid-template-columns:1fr}
 }
+
+.fmDelivery .fmLaunchSteps {counter-reset:launch;list-style:none;margin:18px 0 21px;padding:0}
+.fmLaunchSteps li {position:relative;padding:1px 0 16px 39px;counter-increment:launch}
+.fmLaunchSteps li:last-child {padding-bottom:0}
+.fmLaunchSteps li::before {
+  content:counter(launch);position:absolute;inset:0 auto auto 0;display:grid;place-items:center;
+  background:#ecf2ff;color:#194497;font-size:13px;font-weight:620;width:28px;height:28px;border-radius:6px
+}
+.fmDelivery .fmLaunchSteps small {margin-top:2px;color:#4f617a}
+.fmDelivery .fmLaunchFine {margin:9px 0 15px;text-align:center;color:#4f617a}
+.fmDelivery .full {width:100%;justify-content:center}
+.fmDelivery a.btn {text-decoration:none;display:inline-flex;align-items:center}
+.fmDelivery a.btn.primary {color:white}
+.fmDelivery .fmLaunch code {font-size:13px;font-weight:550;color:var(--fm-ink)}
+.modal .fmDelivery p.fmLaunchVisit {margin:11px 0 0}
+.modal .fmDelivery p.fmLaunchWaiting {margin:0;background:#f2f6ff;border-radius:var(--fm-control);padding:10px 12px;color:#224777}
+.fmDelivery .fmLaunchFallback {color:#1640bc;padding-inline:0}
+.modal .fmDelivery .fmLaunch .fmDeliveryPanel p {margin-bottom:0}
+.fmDelivery .fmLaunch h3:first-child {margin-top:8px}
+.fmDelivery .fmLaunch form {border-top:1px solid var(--fm-line);margin-top:16px;padding-top:8px}
+.fmDelivery .fmDomainSteps {padding:0 0 0 20px;margin:0 0 14px}
+.fmDomainSteps li {margin-bottom:7px;padding-left:2px}
+.fmDelivery .fmDomainHint {margin:10px 0 2px;color:#4f617a}
