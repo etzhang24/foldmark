@@ -135,8 +135,8 @@
   .fmGate footer>.fmLinks {width:100%;justify-content:space-between}
   .fmGate footer:has(.fmLinks button+button)>span {display:none}
 }
-.fmAnswers details {border-top:1px solid #dfe4ec}
-.fmAnswers summary {display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer;list-style:none;padding:15px 0;font-weight:500;line-height:1.4}
+.fmAnswers details {border-top:1px solid #dfe4ec;margin:0;padding:0}
+.fmAnswers summary {display:flex;font-size:15px;align-items:center;justify-content:space-between;gap:14px;cursor:pointer;list-style:none;padding:15px 0;font-weight:500;line-height:1.4}
 .fmAnswers summary::-webkit-details-marker {display:none}
 .fmAnswers summary svg {flex:none;color:#26499f}
 .fmAnswers details[open] svg {transform:rotate(45deg)}
@@ -178,7 +178,7 @@
 }
 .fmType:focus-within {outline-width:2px}
 .fmType textarea::selection {background:#174ae4;color:white}
-.fmType>i {height:1.4cqw;width:1.4cqw;background:white;border:1.3px solid var(--select)}
+.fmType>i {position:absolute;display:block;pointer-events:none;height:1.4cqw;width:1.4cqw;background:white;border:1.3px solid var(--select)}
 .fmType>i:nth-of-type(odd){left:-.8cqw}
 .fmType>i:nth-of-type(even){right:-.8cqw}
 .fmType>i:nth-of-type(-n+2){top:-.8cqw}
@@ -197,7 +197,7 @@
 .fmDemo figcaption button:disabled {opacity:.68}
 .fmDemo figcaption button:hover:not(:disabled) {color:#153ebf;background:none}
 
-.fmGate dialog:has(.fmDemo) {width:min(575px,94vw)}
+body.fmHosted .fmGate dialog:has(.fmDemo) {width:min(575px,94vw)}
 .fmDemo .fmSheet {border-radius:var(--fm-compact)}
 .fmDemo button:focus-visible {outline:2px solid #172438;outline-offset:3px}
 @media(max-width:540px){
