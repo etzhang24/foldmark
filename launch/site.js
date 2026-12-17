@@ -62,12 +62,12 @@ async function locate(auth,host){
   await result.body?.cancel()
 }
 function welcome(host,canPair,head){
-  const message=canPair?'Return to Foldmark and confirm this address in Live site. Your current website is unchanged.':
+  const message=canPair?'Return to Foldmark in your original tab. In Live site, check that the address below matches, then choose Connect this address. Your current website is unchanged.':
     'This site is waiting for its first release. If you manage it, open Live site in Foldmark to check the connection.'
   const page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Website setup · Foldmark</title>'+
     '<style>body{margin:0;background:#f7f9fc;color:#1b2741;font:16px/1.55 system-ui,sans-serif}main{margin:12vh auto;padding:24px;max-width:480px}strong{color:#254eea}h1{font-size:clamp(28px,5vw,38px);letter-spacing:-.04em;line-height:1.12}p{color:#495974}div{padding:14px;background:white;border:1px solid #d2dceb;border-radius:8px;overflow-wrap:anywhere}a{display:inline-block;padding:11px 18px;background:#254eea;color:white;border-radius:7px;text-decoration:none;margin-top:24px}</style></head>'+
     '<body><main><strong>Foldmark</strong><h1>'+ (canPair?'Your hosting is ready':'Website setup in progress') +'</h1><p>'+message+'</p>'+
-    (canPair?'<div>'+host+'</div>':'')+'<a href="'+studio+'">Return to Foldmark →</a></main></body></html>'
+    (canPair?'<div>'+host+'</div><p>You can close this tab. If you closed Foldmark too, sign back in and reopen Live site.</p>':'')+'<a href="'+studio+'">Sign in to Foldmark →</a></main></body></html>'
   return new Response(head?null:page,{headers:{...headers,'Content-Type':media.html,'X-Robots-Tag':'noindex, nofollow'}})
 }
 const maxBody=13_500_000
