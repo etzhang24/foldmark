@@ -172,3 +172,11 @@
   .origHead:has(.origStage) .brand>.btn,.origHead:has(.origStage) .mark b {display:inline-flex}
   .origHead:has(.origStage) .origTopActions>.btn {min-width:30px;padding-inline:4px}
 }
+@media(max-width:900px) {
+  .origTools:has(.origLive){flex-wrap:wrap}
+  .origTools:has(.origLive) .origSource{display:none}
+}
+@media(max-width:745px) {
+  .origTools:has(.origLive) .row{flex-wrap:wrap}
+  .origTools:has(.origLive) .btn:not(.icon) svg{display:none}
+}

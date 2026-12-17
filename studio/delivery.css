@@ -1,0 +1,43 @@
+.modal .fmDelivery {font-size:14px;overflow-wrap:anywhere;line-height:1.5}
+.modal .fmDelivery p {margin:0 0 13px;font-size:14px}
+.fmDelivery h3 {font-size:16px;letter-spacing:-.02em;margin:20px 0 6px;font-weight:600}
+.fmDeliveryTop h3 {margin-top:0}
+.fmDeliveryTop:focus {outline:none}
+.fmDelivery strong,.modal .fmDelivery summary {font-weight:580;color:var(--fm-ink)}
+.fmDelivery .row {flex-wrap:wrap}
+.fmDelivery .btn {white-space:normal;max-width:100%}
+.fmDelivery small {display:block;font-size:13px;font-weight:400}
+.fmDelivery a {color:#1640bc;text-decoration-thickness:1px;text-underline-offset:3px}
+.fmDeliveryPanel {padding:15px;background:#f2f6ff;border-radius:var(--fm-control);margin:0 0 15px}
+.modal .fmDeliveryPanel p {margin:6px 0 12px}
+.modal .fmDelivery p.fmDeliveryWarning {color:#82440e;font-weight:550}
+.modal .fmDelivery .fmDeliveryNote,.modal .fmDelivery [role=alert] {
+  padding:10px 12px;border-radius:var(--fm-control);background:#eaf6ef;color:#215b43
+}
+.modal .fmDelivery [role=alert] {background:#fff0eb;color:#8e2d22}
+.fmDelivery label {display:block;font-weight:560;font-size:13px;margin-bottom:14px;cursor:pointer}
+.fmDelivery input:not([type=checkbox]),.fmDelivery textarea {
+  width:100%;font-weight:400;min-width:0;border:1px solid #bbc7d6;border-radius:var(--fm-control);
+  margin-top:5px;padding:9px 10px;display:block;font-size:14px;background:white
+}
+.fmDelivery textarea {resize:vertical}
+.fmDelivery label small,.fmDeliveryKey small {margin-top:6px}
+.fmDelivery .fmDeliveryKey input {margin-top:0;flex:1}
+.fmDelivery .fmDeliveryKey .row {flex-wrap:nowrap}
+.fmDeliveryKey {margin-bottom:10px}
+.fmDelivery .fmDeliveryConsent {display:flex;align-items:flex-start;gap:10px;font-weight:450;font-size:14px}
+.fmDeliveryConsent input {width:17px;height:17px;margin:2px 0 0;accent-color:var(--blue);flex:none}
+.modal .fmDelivery details {padding:0 0 12px;margin:12px 0 0;border-color:var(--fm-line)}
+.modal .fmDelivery details+details {margin-top:0}
+.modal .fmDelivery summary {padding:13px 0 2px;cursor:pointer;font-size:14px}
+.modal .fmDelivery summary:hover {color:var(--blue)}
+.modal .fmDelivery details[open] summary {padding-bottom:12px}
+.fmDelivery dl {display:grid;grid-template-columns:1fr 1.25fr;gap:7px;padding:12px;background:#f3f6fb;border-radius:var(--fm-control);font-size:13px}
+.fmDelivery dd {margin:0;font:13px/1.5 var(--fm-mono)}
+@media(max-width:480px) {
+  .layoutEditor .modal .fmDelivery .btn {min-height:44px}
+  .fmDelivery input:not([type=checkbox]),.fmDelivery textarea {font-size:16px}
+  .fmDelivery .row .btn {flex:1 0 auto}
+  .fmDelivery .fmDeliveryKey .btn {flex:none}
+  .fmDelivery dl {grid-template-columns:1fr}
+}

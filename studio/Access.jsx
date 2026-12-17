@@ -17,7 +17,8 @@ const shortDate = value => {
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : ''
 }
 const questions=[
-  ['Will my changes appear on our live site?', 'No. Save for team updates your shared draft. Staging lets you share a read-only version for review. Your live website stays unchanged until someone deploys the exported files to your host.'],
+  ['Will my changes appear on our live site?', 'Saving and staging leave your live site alone. With a connected Cloudflare Pages project, designated staff can publish the staged version from Live site. Your organization owns the project and chooses when to connect its domain.'],
+  ['Who manages our hosting?', 'Your team keeps its own domain and hosting account. CSS can help set up a separate Cloudflare Pages project once. After that, your designated publishers can send updates without waiting for CSS. The site stays online independently of Foldmark.'],
   ['How can I share a preview?', 'In the editor, choose Staging to put a copy on a private team link. Only approved teammates can open it. For an outside reviewer, you can create a separate seven-day guest link. Anyone with that link can view the staged version until it expires, you revoke it, or you change the staged version.'],
   ['Can everyone on our team sign in?', 'You can request access for a staff-only email domain. Once approved, colleagues can sign in with their own work emails. If you use a shared provider like Gmail or a campus address, each person can apply individually.'],
   ['Do I need a developer to get started?', 'You only need your email and public homepage address. You can leave your hosting and DNS settings alone. You may need help publishing the exported files.'],

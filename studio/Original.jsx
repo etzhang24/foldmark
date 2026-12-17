@@ -11,6 +11,7 @@ import {host,readLayout,restoreLayout,readCopy,pageKey,addPages,editableLayout,p
 import styles from './original.css'
 import {orgAPI} from './workspace.js'
 import {Staging} from './Staging.jsx'
+import {Delivery} from './Delivery.jsx'
 
 const embedded = document.getElementById('foldmark-layout')
 const layoutId = project => 'layout-' + project.id
@@ -498,6 +499,7 @@ function Editor({initial,home,workspace}) {
       <div className="row deviceChoice" role="group" aria-label="Preview size">{keyButton('desktop','Desktop','desktop')}{keyButton('tablet','Tablet','tablet')}{keyButton('phone','Phone','phone')}</div>
       <div className="row">
         <Btn i="check" aria-pressed={panel==='check'} className={panel==='check'?'isActive':''} onClick={()=>panelFor('check')}>Review{issues.length?' ('+issues.length+')':''}</Btn>
+        {workspace&&<Btn className="border origLive" i="send" disabled={!ready||saving||!!busy} onClick={()=>{flush();popup('delivery')}}>Live site</Btn>}
         <a className="btn border origSource" href={current.url} target="_blank" rel="noopener noreferrer">View original ↗</a>
       </div>
     </div>
@@ -576,6 +578,7 @@ function Editor({initial,home,workspace}) {
       <Btn className="border full" onClick={()=>popup('')}>Cancel</Btn>
       <Btn className="primary full" onClick={useCopy}>Open this copy</Btn>
     </Modal>}
+    {workspace&&modal==='delivery'&&<Delivery workspace={workspace} close={()=>popup('')}/>}
     {workspace&&modal==='stage'&&<Staging workspace={workspace} version={version.current}
       dirty={last.current!==changed.current} save={saveForStage} close={()=>popup('')}/>}
     {modal==='saveProblem'&&<Modal title="Check your draft" close={()=>popup('')}>
