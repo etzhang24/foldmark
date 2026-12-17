@@ -519,3 +519,48 @@ test('Guided setup rejects expired or rotated codes, other hosts and wrong signa
   assert.equal((await org(member,'deliveryFinish',pair)).connected,true)
   assert.equal(visits,3)
 })
+
+test('CSS-hosted projects use the private public-web binding from approved import to signed publication',async t=>{
+  const {default:hosted}=await import('../launch/site.js')
+  const {default:egress}=await import('../egress/public.js')
+  const {zipSync,strToU8}=await import('fflate')
+  const DB=makeDB(), account={DB}
+  t.after(DB.close)
+  const home='https://source.columbia-software-solutions.workers.dev/'
+  const host='destination.columbia-software-solutions.workers.dev'
+  const requests=[]
+  const {env,org,read,login}=fixture(t,async(url,init)=>{
+    assert.equal(url,requests.at(-1))
+    assert.equal(init.redirect,'manual')
+    assert.equal(init.credentials,'omit')
+    if(url===home)return new Response(page,{headers:{'Content-Type':'text/html'}})
+    return hosted.fetch(new Request(url,init),account,{})
+  })
+  env.PUBLIC_WEB={async fetch(request){
+    assert.equal(request.headers.has('authorization'),false)
+    assert.equal(request.headers.has('cookie'),false)
+    requests.push(request.url)
+    return egress.fetch(request)
+  }}
+  const member=await login('owner@cssdemo.org'), admin=await login(reviewer)
+  await org(member,'apply',{name:'CSS test',url:home,note:'Site test',team:false})
+  const [app]=(await org(admin,'applications')).applications
+  await org(admin,'decide',{id:app.id,decision:'approve',team:false})
+  const [{id}]=(await org(member,'me')).organizations
+  await read(member,{id,url:'https://'+host+'/'},403)
+  assert.equal(requests.length,0)
+  assert.equal((await read(member,{id,url:home})).html,page)
+  assert.equal(requests[0],home)
+  const setup=await org(member,'deliveryStart',{id})
+  account.FOLDMARK_CODE=setup.code
+  const connected=await org(member,'deliveryFinish',{id,host,proof:setup.proof,publishers:[]})
+  assert.ok(connected.connected&&connected.checked)
+  const html=`<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none';"><meta name="robots" content="noindex,nofollow"></head><body>New text</body></html>`
+  await org(member,'save',{id,version:0,project:{format:'foldmark-layout-1',pages:[{html,url:home}]}})
+  const expected=(await org(member,'stagePublish',{id,version:1,expected:null})).current
+  const archive=Buffer.from(zipSync({'index.html':strToU8(html)})).toString('base64')
+  const r=await org(member,'deliveryPublish',{id,host,expected,archive,previous:null})
+  assert.ok(r.triggered&&r.deployed===r.release.id)
+  assert.ok(requests.includes('https://'+host+'/_foldmark/release'))
+  assert.match(await (await hosted.fetch(new Request('https://'+host),account,{})).text(),/New text/)
+})
