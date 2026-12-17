@@ -16,7 +16,7 @@
 .fmTop .mark {color:#172438}
 .fmAccount {justify-content:flex-end}
 .fmGate footer {border-top:1px solid #dfe2de;padding:20px 0}
-.fmBound main {flex:1;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;padding:clamp(36px,6vw,92px) 0}
+.fmBound main {flex:1;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;padding:clamp(28px,4.4vh,65px) 0}
 .fmGate small {color:#536174;font-size:13px;display:block;line-height:1.55}
 .fmGate h1,.fmGate h2,.fmGate h3,.fmGate p,.fmGate ol {margin:0}
 .fmGate h1,.fmPaper h2 {font:475 clamp(41px,5.5vw,78px)/1.03 Leaf,Georgia,serif;letter-spacing:-.059em;text-wrap:balance}
@@ -28,21 +28,21 @@
 .fmGate .btn svg {flex:none}
 .fmGate .btn:disabled {opacity:.55}
 .fmGate .fmByline {display:flex;align-items:center;gap:7px;font:590 14px/1.4 Fold,Arial,sans-serif;letter-spacing:-.01em;color:#254ac6;margin-bottom:17px}
-.fmLead {display:grid;grid-template-columns:minmax(0,1.22fr) minmax(340px,1fr);align-items:center;gap:9%}
+.fmLead {width:100%;display:grid;grid-template-columns:minmax(0,1.22fr) minmax(340px,1fr);align-items:center;gap:9%}
 .fmLead>section>p {font-size:clamp(16px,1.32vw,19px);max-width:510px;letter-spacing:-.012em;margin-block:22px 28px}
 .fmLead>section>small {max-width:425px}
 .fmLead .fmEnter {padding:14px 23px;font-size:16px;gap:18px;border-radius:11px;margin-bottom:14px}
-.fmPaper {padding:clamp(26px,3.4vw,50px);background:#eaf0ff;border-radius:24px;color:#172f60}
+.fmPaper {width:100%;padding:clamp(26px,3vw,44px);background:#eaf0ff;border-radius:24px;color:#172f60}
 .fmPaper h2 {font:480 clamp(29px,2.7vw,38px)/1.14 Leaf,Georgia,serif;letter-spacing:-.048em}
 .fmPaper p {color:#405477;margin:10px 0 23px}
 .fmPaper ol {padding:0;list-style:none;counter-reset:steps}
-.fmPaper li {counter-increment:steps;position:relative;padding:16px 0 16px 49px;border-top:1px solid #ccd9f6;color:#405477;font-size:14px}
+.fmPaper li {margin:0;counter-increment:steps;position:relative;padding:16px 0 16px 49px;border-top:1px solid #ccd9f6;color:#405477;font-size:14px}
 .fmPaper li:last-child {padding-bottom:0}
 .fmPaper li::before {content:counter(steps);font-weight:600;position:absolute;left:0;top:17px;display:grid;place-items:center;width:32px;height:32px;background:#fff;border:1px solid #d7e2fc;border-radius:50%;color:#254ac6}
 .fmPaper li b {display:block;color:#172f60;font-weight:590;font-size:16px;margin-bottom:3px;letter-spacing:-.02em}
 .fmDesk {width:100%;align-self:start}
 .fmDesk>section,.fmDesk nav {max-width:890px;margin-inline:auto}
-.fmDesk nav {margin-bottom:31px;gap:4px}
+.fmDesk nav {margin-bottom:23px;gap:4px}
 .fmDesk nav [aria-pressed=true] {color:#153ebf;background:#e7edff}
 .fmDesk>section>.fmPair {margin-bottom:25px}
 .fmDesk>section h1 {font-size:clamp(39px,4.6vw,59px)}

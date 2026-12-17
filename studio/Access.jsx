@@ -15,9 +15,6 @@ const shortDate = value => {
   const d = new Date(value)
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : ''
 }
-// This is a convenience for the application form. The API enforces domain eligibility.
-const personal = /^(?:(?:gmail|googlemail|outlook|hotmail|live|yahoo|ymail|msn|icloud|me|mac|aol|gmx|mail|protonmail|proton|pm|fastmail|hey|zoho|yandex|qq|163|126|tuta|tutanota|comcast|verizon|att|sbcglobal|cox|earthlink|mailinator|duck|relay\.firefox|privaterelay\.appleid)\.[a-z.]+|(?:gov|edu|org|com|net|co)\.[a-z]{2})$/
-
 function Shell({children,user,logout}) {
   return <div className="fmGate">
     <style>{css}</style>
@@ -51,15 +48,15 @@ export function AccessIntro({login,busy,error}) {
         <small>Already approved? Use your organization’s email to sign in.</small>
         <ErrorMessage error={error}/>
       </section>
-      <aside className="fmPaper">
+      <div className="fmPaper">
         <h2>New to Foldmark?</h2>
-        <p>Any nonprofit can apply. Here’s how to get started.</p>
+        <p>Any nonprofit can apply. No DNS changes needed.</p>
         <ol>
-          <li><b>Verify your email</b>Sign in with your work address.</li>
+          <li><b>Verify your email</b>Enter your work email and the code sent to your inbox.</li>
           <li><b>Request access</b>Tell us your nonprofit’s name and website. Columbia Software Solutions reviews each request.</li>
           <li><b>Open your workspace</b>Once approved, sign back in to edit a copy of your site.</li>
         </ol>
-      </aside>
+      </div>
     </div>
   </Shell>
 }
@@ -68,7 +65,7 @@ function Application({user,api,onSent,cancel}) {
   const [name,setName]=useState(''), [url,setURL]=useState(''), [note,setNote]=useState('')
   const [team,share]=useState(false), [busy,wait]=useState(false), [error,fail]=useState('')
   const domain=user.email.split('@').pop().toLowerCase()
-  const canShare = user.canShare !== false && domain.includes('.') && !personal.test(domain)
+  const canShare = user.canShare === true
   async function send(e) {
     e.preventDefault()
     if (busy) return
@@ -92,7 +89,7 @@ function Application({user,api,onSent,cancel}) {
       <span>Request access for all colleagues with <b>@{domain}</b> email addresses.
         <small>Choose this only if your organization controls those accounts. Leave it unchecked to request just for yourself.</small>
       </span>
-    </label> : <small>We’ll review this address individually. Colleagues can apply with their own email.</small>}
+    </label> : <small>We review shared and campus email domains one address at a time. Colleagues can apply with their own email.</small>}
     <ErrorMessage error={error}/>
     <div className="fmActions">
       {cancel && <Btn disabled={busy} onClick={cancel}>Cancel</Btn>}
@@ -133,7 +130,7 @@ function MySites({user,onOpen}) {
 
 function ConfirmDecision({request:r,decision,api,close,done}) {
   const grant=decision==='approve'||decision==='restore'
-  const [team,setTeam]=useState(!!r.domain), [confirmed,confirm]=useState(false)
+  const [team,setTeam]=useState(decision==='restore' && !!r.domain), [confirmed,confirm]=useState(false)
   const [busy,wait]=useState(false), [error,fail]=useState('')
   const title=decisionLabel[decision]
   async function submit() {
@@ -150,7 +147,7 @@ function ConfirmDecision({request:r,decision,api,close,done}) {
       {grant ? <>
         {r.domain && decision==='approve' && <label className="fmConsent">
           <input type="checkbox" disabled={busy} checked={team} onChange={e=>{setTeam(e.target.checked);confirm(false)}}/>
-          <span>Let everyone with a verified <b>@{r.domain}</b> address edit this website.</span>
+          <span>Approve the whole team. Let everyone with a verified <b>@{r.domain}</b> address edit this website.</span>
         </label>}
         <p>{team ? <>All verified <b>@{r.domain}</b> accounts will share the workspace. Check that this domain belongs exclusively to the organization that manages the website.</> : <>Only <b>{r.email}</b> will receive access through this request.</>}</p>
         <label className="fmConsent">
