@@ -117,6 +117,56 @@ test('A stalled relay does not block the import or mutate the result later', asy
   assert.equal(result.size, 0)
 })
 
+test('Large direct imports share a character budget across repeated placements and cap at 120 files', async (t) => {
+  const { closed } = canvas(t)
+  const urls = names(125)
+  let running = 0, peak = 0
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    peak = Math.max(peak, ++running)
+    await Promise.resolve()
+    running--
+    return new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } })
+  })
+  const data = (length) => 'data:image/webp;base64,' + 'A'.repeat(length)
+  // A 35k-character image fits for 120 files but exceeds the 150-placement budget.
+  globalThis.document.createElement = () => ({
+    getContext: () => ({ drawImage: () => {} }),
+    toDataURL() { return data(this.width > 480 ? 35_000 : 30_000) },
+  })
+  let last
+  const images = await copyPublicPhotos([urls[0], ...urls], page, null, (...p) => { last = p }, 150)
+  assert.equal(peak, 4)
+  assert.equal(fetch.mock.callCount(), 120)
+  assert.equal(images.size, 120)
+  assert.equal(closed.length, 120)
+  assert.deepEqual(last, [120, 120])
+  assert.equal(images.get(urls[0]), data(30_000))
+  assert.ok([...images.values()].every(image => image.length * 150 <= 4_550_000))
+  assert.equal(images.has(urls[120]), false)
+})
+
+test('Only large direct imports receive the longer deadline and extra photo slots', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { promise } = Promise.withResolvers()
+  let signal
+  t.mock.method(globalThis, 'fetch', (_, options) => {
+    signal = options.signal
+    return promise
+  })
+  const read = copyPublicPhotos(names(80), page, null, undefined, 80)
+  t.mock.timers.tick(34_999)
+  assert.equal(signal.aborted, false)
+  t.mock.timers.tick(1)
+  assert.equal(signal.aborted, true)
+  assert.equal((await read).size, 0)
+  let requested = 0
+  await copyPublicPhotos(names(80), page, async (_, { photos }) => {
+    requested += photos.length
+    return { photos: [] }
+  }, undefined, 80)
+  assert.equal(requested, 70)
+})
+
 test('A linked gallery preserves one destination, individual pictures and a single accessibility reminder', async () => {
   const { photoGallery } = await import('../studio/import.js')
   const { blank, newAction, schema } = await import('../studio/model.js')

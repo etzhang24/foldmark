@@ -192,3 +192,28 @@ test('One action has one review task, while missing placements and separate acti
   ]
   assert.deepEqual(reviewTasks(checks),[checks[0],...checks.slice(2)])
 })
+
+test('A destination replacement checks the original address, user verification and HTTPS', () => {
+  const {site,item}=pantry('Donation')
+  const action=newAction('Give','https://example.org/previous')
+  site.actions.push(action)
+  site.navAction=item.actionId=action.id
+  const change={verified:true,replaceFrom:action.url,url:'https://example.org/give'}
+  for(const wrong of [{verified:false},{replaceFrom:'https://example.org/older'},{url:'http://example.org'},{url:'javascript:alert(1)'}]){
+    assert.throws(()=>resolveImport(site,item.id,{...change,...wrong}))
+    assert.equal(action.url,change.replaceFrom)
+    assert.equal(action.checked,false)
+  }
+  resolveImport(site,item.id,change)
+  assert.equal(action.url,change.url)
+  assert.equal(action.checked,true)
+  assert.deepEqual(migrationIssues(site),[])
+})
+
+test('Google Calendar suggestions retain only the public group identifier and time zone',async()=>{
+  const {calendarSuggestion}=await import('../studio/import.js')
+  const valid='https://calendar.google.com/calendar/embed?src=1234567890%40group.calendar.google.com&ctz=America%2FNew_York'
+  assert.equal(calendarSuggestion(valid+'&token=secret'),valid)
+  for(const wrong of [valid.replace('.com/', '.com.example.com/'),valid.replace('group.calendar.',''),valid+'&src=another',valid.replace('https:','http:')])
+    assert.equal(calendarSuggestion(wrong),'')
+})
