@@ -8,6 +8,14 @@ Run `node worker/build-access.mjs` and deploy the two generated Worker modules. 
 - One-use tickets last 90 seconds. Bearer sessions expire after four hours, stay in tab session storage and can be revoked on sign-out. Browser verification is separate from permission to use a site. Suspending a grant blocks future server requests under that grant. Downloaded files cannot be recalled. Staff can opt in to sharing, subject to reviewer confirmation. Retain only operationally necessary application information.
 - Run `node --test tests/*.test.mjs` for local checks. The access tests use simulated identity callbacks, SQLite transactions, and mocked site fetches.
 
+## Private staging
+
+Build with `node build-preview.mjs` and deploy only the contents of `preview-dist` as static assets to the separate `foldmark-preview` Worker. It has no database binding, login cookies or API keys. Deploy `worker/foldmark-reader.mjs` (rebuilt with `node worker/build-access.mjs`) to the existing reader, retaining its bindings and reviewer variable. Then deploy the updated editor. The login Worker is unchanged.
+
+The editor manages snapshots via authenticated /api/org actions. The viewer only calls /api/preview, which checks the read-only credential and the current membership of its issuer. Private passes also require an active underlying session. Guest credentials last at most seven days and apply to a single staged version. The read API accepts credentials only in the request body and returns no-store responses. The viewer clears tokens from the URL and checks access on focus or every 30 seconds while visible. Each imported page is sanitized again and sandboxed without scripts or forms. Avoid logging payloads, tokens or URLs with fragments.
+
+Stage tables are created on demand in the existing WORKSPACES database. Files are copied in the same D1 transaction as the version check. Only the last five staged versions per site are retained, including when staging is off. Neither restoring a snapshot nor disabling the viewer overwrites a shared draft. To roll back a release, restore the prior editor and reader deployments and disable the viewer. Keep all draft and snapshot tables intact.
+
 # Foldmark
 
 [Open Foldmark](https://foldmark.columbia-software-solutions.workers.dev/) to request a nonprofit website workspace from Columbia Software Solutions (CSS). Existing invitation links open the same sign-in process. A URL or an email address alone grants no editing privileges.

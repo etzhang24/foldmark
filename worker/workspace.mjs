@@ -1,8 +1,10 @@
 import {orgAction,authorizedOrg} from './orgdata.mjs'
-import {authenticate,exchange} from './signin.mjs'
+import {authenticate,exchange,digest} from './signin.mjs'
+import {stageAction,readStage} from './stage.mjs'
 import {approvedRead} from './reader.mjs'
 
 const studio='https://foldmark.columbia-software-solutions.workers.dev'
+const viewer='https://foldmark-preview.columbia-software-solutions.workers.dev'
 const attempts = new Map()
 function limit(key,max) {
   const now=Date.now()
@@ -35,21 +37,23 @@ async function readJSON(request,max) {
 export default {
   async fetch(request, env={}) {
     const endpoint=new URL(request.url)
-    const allowed=request.headers.get('Origin')===studio
+    const preview=endpoint.pathname==='/api/preview'
+    const origin=preview?viewer:studio
+    const allowed=request.headers.get('Origin')===origin
     const headers={
       'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
       'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; sandbox",
       Vary:'Origin',
-      ...(allowed && {'Access-Control-Allow-Origin':studio,'Access-Control-Allow-Headers':'Content-Type, X-Foldmark, Authorization',
+      ...(allowed && {'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':preview?'Content-Type, X-Foldmark':'Content-Type, X-Foldmark, Authorization',
         'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Max-Age':'600'})
     }
     const json=(obj,status=200)=>Response.json(obj,{status,headers})
     const fail=(status,error)=>json({error},status)
     const expired=()=>fail(401,'Please sign in again to use Foldmark.')
-    if(!['/api/org','/api/read'].includes(endpoint.pathname)||endpoint.search)return fail(404,'Not found.')
+    if(!['/api/org','/api/read','/api/preview'].includes(endpoint.pathname)||endpoint.search)return fail(404,'Not found.')
     if(!allowed)return fail(403,'Open Foldmark to continue.')
     if(request.method==='OPTIONS')return new Response(null,{status:204,headers})
-    if(request.method!=='POST'||request.headers.get('X-Foldmark')!=='studio'||
+    if(request.method!=='POST'||request.headers.get('X-Foldmark')!==(preview?'preview':'studio')||
        !/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))return fail(400,'Invalid request.')
     const db=env.WORKSPACES
     if(!db) return fail(503,'The workspace service is unavailable.')
@@ -59,6 +63,14 @@ export default {
     const read = endpoint.pathname==='/api/read'
     try {
       const bearer=request.headers.has('authorization')
+      if(preview){
+        // Staged pages use a restricted pass. Never accept an editor session here.
+        const data=!bearer && await readJSON(request,1024)
+        if(!data || typeof data.guest!=='boolean' || typeof data.token!=='string' ||
+          !/^[a-f0-9]{64}$/.test(data.token) || typeof data.id!=='string' ||
+          !/^[a-f0-9-]{36}$/.test(data.id))return fail(403,'Preview unavailable.')
+        return json(await readStage(db,data))
+      }
       const email=bearer && await authenticate(db,request)
       if((read || bearer) && !email) return expired()
       const data=await readJSON(request,email && !read?12_020_000:8192)
@@ -83,6 +95,11 @@ export default {
         return json({ok:true})
       }
       if(data.action==='apply'&&!limit('apply:'+email,6))return busy()
+      if(typeof data.action==='string' && data.action.startsWith('stage')){
+        const key=await digest(request.headers.get('authorization').slice(7))
+        if(['stagePublish','stageGuest','stagePass'].includes(data.action) && !limit('stage:'+email,30))return busy()
+        return json(await stageAction(db,email,data.action,data,key))
+      }
       const admin=String(env.FOLDMARK_REVIEWERS||'').split(',').some(e=>e.trim().toLowerCase()===email)
       return json(await orgAction(db,email,admin,data.action,data))
     } catch(error) {
