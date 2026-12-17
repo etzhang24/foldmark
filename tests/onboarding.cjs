@@ -368,6 +368,8 @@ async function run(){
     if(!domainMoved){
       await expand('Connect your own domain')
       assert.ok($('dialog').textContent.includes(domain))
+      assert.equal($('dialog a[href^="https://dash.cloudflare.com/"]').href,
+        'https://dash.cloudflare.com/?to=/:account/workers/services/view/garden-app/production/domains')
       await click('Check domain')
       await until(()=>$('dialog').textContent.includes('isn’t showing'),'old site still present')
       domainMoved=true
