@@ -17,18 +17,19 @@ Deploy the module to the designated API Worker. If it also serves the site, bind
 
 Set two **separate** secrets on the Worker. Standard Worker secrets and Secrets Store bindings both work.
 
-- `OPENAI_API_KEY` is a project key authorized to call Chat Completions with `gpt-5.4-mini`. Keep this key in Cloudflare.
+- `OPENAI_API_KEY` is a project key authorized to call Chat Completions with `gpt-6.2-sol`. Keep this key in Cloudflare.
 - `FOLDMARK_TEAM_CODE` is a separate random code for the leadership demo. Use 24 or more random letters and digits. The Worker accepts 8 to 128 printable ASCII characters without spaces. Share the team code privately and rotate it after the demonstration.
 
 Do not place secrets in HTML, URLs, version control, screenshots, logs or the OpenAI request body. People who know the team code can use the project’s API credits. For a larger pilot, switch to individual user authentication and configure a spending control appropriate for the project.
 
 ## Behavior and checks
 
-- `GET /api/status` reports whether both secret bindings are present. It cannot verify the OpenAI project’s access or available credits.
-- The editor posts a prompt and site outline to `/api/plan`. It sends the team code only in the `X-Team-Code` header. The Worker passes the selected content and an allowlist of structural details to OpenAI. Avoid including confidential information in website copy or requests.
-- Calls are capped at 1,800 completion tokens and time out after 30 seconds. Local throttles limit planning to 10 requests per minute per IP and 40 per minute per Worker isolate. These throttles reset across isolates and deployments. An optional Cloudflare rate limiter binding named `FOLDMARK_RATE_LIMIT` adds a per-IP check.
-- To verify the complete setup, select a sample headline and request “Make this headline italic and move it to the right.” Confirm that the proposal affects that headline, discard it, then verify that a wrong code cannot create a plan. A status response alone does not exercise the provider.
-- When access is unavailable, the editor’s local commands and visual controls still work without OpenAI.
+- `GET /api/status` reports the configured model and whether both secret bindings are present. It cannot verify the OpenAI project’s access or available credits.
+- `POST /api/plan` receives the team code in the `X-Team-Code` header. Text-only requests send the prompt, selected content and a filtered site outline to OpenAI. The Worker returns validated operations. Builder can only apply a proposal to the draft after the editor chooses **Apply changes**.
+- **Review desktop and phone previews** is enabled by default in Team AI. Each visual request also sends two JPEG images of the visitor-facing draft, layout measurements and a summary of attempted edits to OpenAI. Visible names, unpublished copy and photos can appear in these images. Use only material approved for sharing. Clear the checkbox before sending a text-only request. **Builder → Check layout** runs entirely in the browser.
+- The browser coordinates up to three model calls per visual request. It renders the candidate after each edit so Sol can inspect both sizes again. Each call returns a short observation and a list of changes, which can be empty. The third pass is read-only. The Worker rejects operations on a final pass. The editor keeps draft and candidate separate until the user applies the proposal.
+- Each call uses low reasoning effort, a 4,096-token completion limit including reasoning, a 45-second request timeout and `store: false`. Each image data URL is limited to 620,000 characters. Local throttles limit planning to 10 calls per minute per IP and 40 per minute per Worker isolate. These throttles reset across isolates and deployments. An optional Cloudflare rate limiter binding named `FOLDMARK_RATE_LIMIT` adds a per-IP check.
+- To verify the setup with a real model call, select a sample heading, enable Team AI and request “Make this heading easier to read on a phone. Keep the wording and desktop layout.” Inspect both previews, check the observations, then discard the proposal and confirm the original draft is unchanged. Repeat with visual review off for a text-only change. An invalid code should fail before model access. The local controls still work without OpenAI.
 
 ## CSS workspace
 
