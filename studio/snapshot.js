@@ -85,7 +85,7 @@ function project(site, today) {
     if (out.image) out.alt = s.alt
     if (out.action) used.add(out.action)
     if (s.type !== 'faq' && s.boxes) {
-      out.boxes = s.boxes
+      const boxes = s.boxes
         .filter((b) => !s.frames?.[b.id]?.hidden)
         .map((b) => {
           const box = { id: b.id, type: b.type, text: '', image: '', alt: '', action: '' }
@@ -101,6 +101,7 @@ function project(site, today) {
           frame(s, out, b.id)
           return box
         })
+      Object.assign(out, { boxes })
     }
     if (s.type === 'collection' && s.collection) {
       out.collection = s.collection

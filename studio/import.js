@@ -1,6 +1,7 @@
 import { blank, block, newAction, schema, uid } from './model.js'
 import { safeImage, safeLink } from './release.js'
 import { migrationIssues } from './Migration.js'
+import { copyPublicPhotos, publicPhotoURL } from './publicPhotos.js'
 
 // The browser reads the source once. Never mount its DOM, follow its links,
 // evaluate scripts, or copy source styles or markup into the public site.
@@ -272,7 +273,9 @@ function toolsFor(site, doc, paths, photos, budget, page) {
   function picture(el) {
     const src = el?.getAttribute('src') || el?.getAttribute('data-src') || ''
     const name = decode(src.split(/[?#]/)[0].split('/').pop())
-    const image = safeImage(photos.get(name) || (/^data:/i.test(src) ? src : ''))
+    // Public pages map the exact <img> node, so two staff photos named
+    // portrait.jpg in different directories cannot replace each other.
+    const image = safeImage(photos.get(el) || photos.get(name) || (/^data:/i.test(src) ? src : ''))
     budget.remaining -= image.length
     if (budget.remaining < 0)
       fail('This site contains too many copies of large photos. Try fewer or smaller images.')
@@ -642,7 +645,45 @@ export async function importSource(html, baseURL = '') {
   return assemble([documentInfo(parseHTML(html), baseURL || local)])
 }
 
-export async function importUrl(input, api) {
+async function publicPage(html, address, relay, options) {
+  const root = parseHTML(html)
+  const doc = documentInfo(root, address)
+  if (!options.photos) return assemble([doc])
+  const page = new URL(address)
+  page.search = page.hash = ''
+  const placements = new Map()
+  const urls = new Set()
+  for (const el of root.querySelectorAll('img')) {
+    if (el.closest('form,nav,template,noscript,svg,[hidden],[aria-hidden="true"]')) continue
+    const url =
+      publicPhotoURL(el.getAttribute('data-src'), page.href) ||
+      publicPhotoURL(el.getAttribute('src'), page.href)
+    if (!url || (urls.size >= 70 && !urls.has(url))) continue
+    urls.add(url)
+    placements.set(el, url)
+  }
+  const photos = new Map()
+  if (urls.size) {
+    const files = await copyPublicPhotos([...urls], page.href, relay, options.progress)
+    // Count repeated placements too. Leave headroom for the rest of a
+    // shared project, and report any skipped placements in the normal review.
+    let remaining = 4_600_000
+    for (const [el, url] of placements) {
+      const data = files.get(url)
+      if (data && data.length <= remaining) {
+        photos.set(el, data)
+        remaining -= data.length
+      }
+    }
+  }
+  const site = assemble([doc], photos)
+  const { keptPhotos, photos: total } = site.migration.pages[0]
+  if (keptPhotos < total)
+    hint(site, 'Some photos need review. Add missing photos from your files or mark them to leave out.')
+  return site
+}
+
+export async function importUrl(input, api, options = {}) {
   let address = text(input)
   if (!address) fail('Enter a public website address.')
   if (!address.includes('://')) address = 'https://' + address
@@ -684,7 +725,7 @@ export async function importUrl(input, api) {
         !canonical.port &&
         response.html
       )
-        return importSource(response.html, canonical.href)
+        return publicPage(response.html, canonical.href, api, options)
     }
     fail(
       'This page can’t be read directly. Save the public page as HTML, then choose that file and any photos above.',
@@ -708,7 +749,7 @@ export async function importUrl(input, api) {
     }
     html += decoder.decode(value, { stream: true })
   }
-  return importSource(html + decoder.decode(), url.href)
+  return publicPage(html + decoder.decode(), url.href, undefined, options)
 }
 
 function wordpress(xml) {

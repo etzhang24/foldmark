@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Btn, Field, I, Modal } from './ui.jsx'
+import { Btn, Check, Field, I, Modal } from './ui.jsx'
 import { saveFile, pathName } from './data.js'
 import { live, audit, bundle, verifyFiles, releaseId } from './release.js'
 import { htmlForPage } from './Public.jsx'
@@ -31,12 +31,15 @@ function count(n, word) {
 export function Imports({ close, replace, api, status }) {
   const [value, set] = useState(''),
     [raw, paste] = useState(''),
+    [photos, includePhotos] = useState(true),
+    [progress, updateProgress] = useState(''),
     [busy, wait] = useState(false),
     [error, report] = useState(''),
     [site, choose] = useState(null),
     [rev, connect] = useState('')
   async function read(work) {
     report('')
+    updateProgress('')
     wait(true)
     connect('')
     choose(null)
@@ -128,15 +131,23 @@ export function Imports({ close, replace, api, status }) {
               </Btn>
             )}
             <Field label="Import one public page" placeholder="https://…" value={value} set={set} />
+            <Check value={photos} set={includePhotos}>Copy photos from this website</Check>
             <div className="row">
               <small>
-                Use a public HTTPS page. If blocked, Foldmark can retry approved domains through
-                CSS. You can also save the HTML or paste it below.
+                Use a public HTTPS page. CSS can read approved sites when the browser can’t.
+                {photos && ' Foldmark tries up to 70 JPG, PNG or WebP files on the same domain.'}
               </small>
               <Btn
                 className="border"
                 disabled={!value.trim()}
-                onClick={() => read(() => importUrl(value, status.cloud ? api : undefined))}
+                onClick={() =>
+                  read(() =>
+                    importUrl(value, status.cloud ? api : undefined, {
+                      photos,
+                      progress: (done, total) => updateProgress('Checking photos · ' + done + ' of ' + total),
+                    }),
+                  )
+                }
               >
                 Read URL
               </Btn>
@@ -153,7 +164,7 @@ export function Imports({ close, replace, api, status }) {
               </Btn>
             </details>
           </fieldset>
-          {busy && <p>Reading your site…</p>}
+          {busy && <p role="status">{progress || 'Reading your site…'}</p>}
           {error && (
             <p className="warn" role="alert">
               {error}
