@@ -1,0 +1,29 @@
+/* Shared chrome only. The site canvas and exported pages have their own styles. */
+:root {
+  --fm-black:#0b0b0b;
+  --fm-panel:#212121;
+  --fm-line:#353535;
+  --fm-paper:#ededed;
+  --fm-ash:#b9b9b9;
+  --fm-coral:#f36458;
+  --fm-mono:'IBM Plex Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace;
+  --fm-sans:Fold,'Helvetica Neue',Arial,sans-serif;
+}
+body.fmHosted {background:var(--fm-black)}
+body.fmHosted dialog,.layoutEditor dialog {
+  color:var(--fm-black);
+  background:white;
+  border-radius:6px;
+  font:400 15px/1.5 var(--fm-sans);
+  box-shadow:0 12px 55px #0002;
+  width:min(490px,94vw);
+  --blue:#0b0b0b;
+  --dim:#565656;
+  --ink:#0b0b0b;
+}
+body.fmHosted dialog::backdrop,.layoutEditor dialog::backdrop {background:#0009;backdrop-filter:none}
+body.fmHosted .modal,.layoutEditor .modal {padding:clamp(20px,3vw,28px)}
+body.fmHosted .modal h2,.layoutEditor .modal h2 {font:500 24px/1.16 var(--fm-sans);letter-spacing:-.045em}
+body.fmHosted .modal .btn,.layoutEditor .modal .btn {border-radius:4px;box-shadow:none;min-height:36px}
+body.fmHosted .modal .btn.primary,.layoutEditor .modal .btn.primary {background:#0b0b0b;color:white}
+body.fmHosted .modal .btn.primary:hover:not(:disabled),.layoutEditor .modal .btn.primary:hover:not(:disabled) {background:#353535}

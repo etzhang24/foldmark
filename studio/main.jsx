@@ -25,6 +25,8 @@ import { OriginalApp } from './Original.jsx'
 import { ClientEntry, ClientBar } from './Client.jsx'
 import { sampleTitle, exampleTitle, clientSection, matchesClient } from './pilot.js'
 import css from './studio.css'
+import chromeCss from './foldmark.css'
+import mediumFace from '@fontsource/geist-sans/files/geist-sans-latin-500-normal.woff2'
 import { Updates, updatesCss } from './Updates.jsx'
 import { SharedPage, cloudCss } from './Cloud.jsx'
 import modeCss from './mode.css'
@@ -75,7 +77,9 @@ const prompts = [
 ]
 const h = document.createElement('style')
 h.textContent =
-  publicStyle + css + tourCss + panelCss + arrangeCss + updatesCss + modeCss + cloudCss + visualCss
+  publicStyle + css + tourCss + panelCss + arrangeCss + updatesCss + modeCss + cloudCss + visualCss +
+  chromeCss + `@font-face{font-family:Fold;src:url(${mediumFace});font-weight:500}`
+if (hostedWorkspace) document.body.classList.add('fmHosted')
 document.head.append(h)
 function Studio({ initial, history, fresh }) {
   const [welcome, greet] = useState(demo && !pilot && location.hash !== '#editor'),

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Logo, Btn, I, Modal, Field } from './ui.jsx'
 import css from './access.css'
+import {PrintDemo} from './PrintDemo.jsx'
 
 const statusLabel = {
   pending: 'Awaiting review',
@@ -15,18 +16,32 @@ const shortDate = value => {
   const d = new Date(value)
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : ''
 }
-function Shell({children,user,logout}) {
-  return <div className="fmGate">
+function Wordmark() {
+  return <span className="fmWordmark"><Logo/>Foldmark</span>
+}
+
+function Shell({children,user,logout,login,busy}) {
+  return <div className={'fmGate '+(user?'fmMember':'fmPublic')} id="top">
     <style>{css}</style>
-    <div className="fmBound">
-      <header className="fmTop">
-        <span className="brand"><span className="mark"><Logo/>Foldmark</span></span>
-        {user ? <div className="fmAccount"><span>{user.email}</span><Btn className="border" onClick={()=>logout()}>Sign out</Btn></div>
-          : <span>Columbia Software Solutions</span>}
-      </header>
-      <main>{children}</main>
-      <footer>Foldmark <span>Columbia Software Solutions</span></footer>
-    </div>
+    <header className="fmMast">
+      <div className="fmBound fmTop">
+        <a href="#top" aria-label="Foldmark home"><Wordmark/></a>
+        {user ? <div className="fmAccount"><span>{user.email}</span><button onClick={logout}>Sign out<I n="arrow" size={15}/></button></div>
+          : <nav aria-label="Main">
+              <a href="#how-it-works">How it works</a>
+              <a href="#questions">FAQ</a>
+              <button disabled={busy} onClick={login}>Sign in<I n="arrow" size={16}/></button>
+            </nav>}
+      </div>
+    </header>
+    <main>{children}</main>
+    <footer>
+      <div className="fmBound">
+        <a href="#top" aria-label="Foldmark, back to top"><Wordmark/></a>
+        <span>Built by Columbia Software Solutions</span>
+        <a href="#top">Back to top <I n="send" size={15}/></a>
+      </div>
+    </footer>
   </div>
 }
 
@@ -34,30 +49,50 @@ function ErrorMessage({error}) {
   return error ? <p className="fmProblem" role="alert">{message(error)}</p> : null
 }
 
+const steps=[
+  ['Verify your email','Enter your work email and the code we send to your inbox. There’s no password to remember.'],
+  ['Request access','Tell us your nonprofit’s name and homepage. Columbia Software Solutions checks that you have permission to manage the site.'],
+  ['Edit together','Once approved, sign back in to edit a copy of the site. Check the phone preview and save your draft for the team.']
+]
+const questions=[
+  ['Will my changes appear on our live site?', 'No. Foldmark edits a separate copy. Save for team updates the shared draft. When it’s ready, you can download the website files for whoever manages your hosting.'],
+  ['Can everyone on our team sign in?', 'You can request access for a staff-only email domain. Once approved, colleagues can sign in with their own work emails. If you use a shared provider like Gmail or a campus address, each person can apply individually.'],
+  ['Do I need a developer to get started?', 'You only need your email and public homepage address. You can leave your hosting and DNS settings alone. You may need help publishing the exported files.'],
+  ['What happens to forms and donations?', 'Your live forms keep working as usual. Foldmark disables payments, form submissions and scripts in the editor. Some layouts may look different, and some exported images still load from the original site. Reconnect and test interactive features before publishing.'],
+  ['How will I know when I’m approved?', 'Sign back in with the same email and check Your websites. Once approved, you’ll see Open workspace beside your site. If your team already uses Foldmark, try your staff email first.']
+]
 export function AccessIntro({login,busy,error}) {
-  useEffect(()=>{ document.title='Foldmark · Nonprofit websites' },[])
-  return <Shell>
-    <div className="fmLead">
-      <section>
+  useEffect(()=>{ document.title='Foldmark · Website editor for nonprofits' },[])
+  return <Shell login={login} busy={busy}>
+    <section className="fmBound fmHero">
+      <div className="fmPitch">
         <span className="fmByline">Website editor for nonprofits</span>
-        <h1>Edit the site your team already has.</h1>
-        <p>Change a headline, move a photo or update a program page. Your team can review the draft while your live website stays as it is.</p>
-        <Btn className="primary fmEnter" disabled={!!busy} onClick={()=>login()}>
-          {busy?'Signing in…':'Continue with email'}<I n="arrow" size={19}/>
+        <h1>Your website,<br/>now editable.</h1>
+        <p>Update a program date, move a photo, or fix a donation link. Your team can review the draft while your live site stays as it is.</p>
+        <Btn className="fmEnter" disabled={!!busy} onClick={login}>
+          {busy?'Signing in…':'Continue with email'}<I n="arrow" size={20}/>
         </Btn>
-        <small>Already approved? Use your organization’s email to sign in.</small>
         <ErrorMessage error={error}/>
-      </section>
-      <div className="fmPaper">
-        <h2>New to Foldmark?</h2>
-        <p>Any nonprofit can apply. No DNS changes needed.</p>
-        <ol>
-          <li><b>Verify your email</b>Enter your work email and the code sent to your inbox.</li>
-          <li><b>Request access</b>Tell us your nonprofit’s name and website. Columbia Software Solutions reviews each request.</li>
-          <li><b>Open your workspace</b>Once approved, sign back in to edit a copy of your site.</li>
-        </ol>
       </div>
-    </div>
+      <PrintDemo/>
+    </section>
+    <section className="fmSteps" id="how-it-works" aria-labelledby="fmHow">
+      <div className="fmBound fmSplit">
+        <div><span className="fmByline">Getting started</span><h2 id="fmHow">How it works</h2></div>
+        <ol>{steps.map(([title,copy],index)=><li key={title}>
+          <span aria-hidden="true">0{index+1}</span>
+          <div><h3>{title}</h3><p>{copy}</p></div>
+        </li>)}</ol>
+      </div>
+    </section>
+    <section className="fmAnswers" id="questions" aria-labelledby="fmQuestions">
+      <div className="fmBound fmSplit">
+        <div><span className="fmByline">FAQ</span><h2 id="fmQuestions">Questions</h2></div>
+        <div>{questions.map(([title,copy])=><details key={title}>
+          <summary>{title}<I n="plus" size={22}/></summary><p>{copy}</p>
+        </details>)}</div>
+      </div>
+    </section>
   </Shell>
 }
 
@@ -78,18 +113,18 @@ function Application({user,api,onSent,cancel}) {
   }
   return <form className="fmApplication" onSubmit={send}>
     {!cancel && <h2>Request access</h2>}
-    <p>Applying as <b>{user.email}</b></p>
+    <p>Signed in as <b>{user.email}</b></p>
     <Field label="Nonprofit name" value={name} set={setName} autoComplete="organization" required minLength={2} maxLength={120}/>
     <Field label="Public homepage address" value={url} set={setURL} inputMode="url" placeholder="yourorganization.org"
       autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="url" maxLength={280} required/>
-    <Field label="Your role or other context (optional)" type="area" value={note} set={setNote} rows={2}
+    <Field label="Your role (optional)" type="area" value={note} set={setNote} rows={2}
       placeholder="For example, I manage our program pages." maxLength={800}/>
     {canShare ? <label className="fmConsent">
       <input type="checkbox" checked={team} onChange={e=>share(e.target.checked)}/>
       <span>Request access for all colleagues with <b>@{domain}</b> email addresses.
         <small>Choose this only if your organization controls those accounts. Leave it unchecked to request just for yourself.</small>
       </span>
-    </label> : <small>We review shared and campus email domains one address at a time. Colleagues can apply with their own email.</small>}
+    </label> : <small>We’ll review this address individually. Colleagues can request access with their own email.</small>}
     <ErrorMessage error={error}/>
     <div className="fmActions">
       {cancel && <Btn disabled={busy} onClick={cancel}>Cancel</Btn>}
@@ -205,7 +240,7 @@ function ReviewQueue({api,refresh}) {
     <ErrorMessage error={error}/>
     {notice && <p className="fmNotice" role="status">{notice}</p>}
     {busy && <p role="status">Checking requests…</p>}
-    {!busy && !results?.length && rows && <p>{query?'No requests match this search.':filter==='pending'?'All caught up. No requests are waiting for review.':'No requests in this view.'}</p>}
+    {!busy && !results?.length && rows && <p>{query?'No requests match this search.':filter==='pending'?'No requests are waiting for review.':'No requests in this view.'}</p>}
     {results?.map(r=><article key={r.id} className="fmCard">
       <div className="fmPair"><h2>{r.name}</h2><Tag status={r.status}/></div>
       <ApplicantLink url={r.url}/>
@@ -244,17 +279,17 @@ export function AccessHome({user,api,refresh,onOpen,logout}) {
     reload()
   }
   return <Shell user={user} logout={logout}>
-    <div className="fmDesk">
+    <div className="fmBound fmDesk">
       {user.admin && <nav aria-label="Workspace views">
         <Btn aria-pressed={review} onClick={()=>showReview(true)}>Review requests</Btn>
         <Btn aria-pressed={!review} onClick={()=>showReview(false)}>My websites</Btn>
       </nav>}
       {review && user.admin ? <ReviewQueue api={api} refresh={reload}/> : first ?
-        <div className="fmLead fmNew">
+        <div className="fmNew">
           <section>
             <span className="fmByline"><I n="check"/>Email verified</span>
-            <h1>Bring your nonprofit to Foldmark.</h1>
-            <p>Tell us which site you manage. Columbia Software Solutions will review your request before you can start editing.</p>
+            <h1>Which site do you manage?</h1>
+            <p>Columbia Software Solutions reviews each request. Once approved, you can open a private copy of your site here.</p>
             <small>If your team already has access, make sure you’re signed in with your work email.</small>
           </section>
           <Application user={user} api={api} onSent={sent}/>
@@ -264,11 +299,11 @@ export function AccessHome({user,api,refresh,onOpen,logout}) {
             <div><span className="fmByline">Workspace</span><h1>Your websites</h1></div>
             <div className="fmActions">
               <Btn className="border" i="history" disabled={busy} onClick={reload}>Refresh</Btn>
-              <Btn className="border" i="plus" onClick={()=>showApply(true)}>Request access</Btn>
+              <Btn className="primary" i="plus" onClick={()=>showApply(true)}>Request access</Btn>
             </div>
           </div>
           <ErrorMessage error={error}/>
-          {notice && <p className="fmNotice" role="status">{notice}</p>}
+          {notice && !user.organizations.length && <p className="fmNotice" role="status">{notice}</p>}
           <MySites user={user} onOpen={onOpen}/>
           {apply && <Modal title="Request access" close={()=>showApply(false)}>
             <Application user={user} api={api} onSent={sent} cancel={()=>showApply(false)}/>

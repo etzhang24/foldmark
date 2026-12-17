@@ -1,43 +1,51 @@
+/* Inline editor controls. Typography and colours belong to the inspector only. */
 .oi {
   display: grid;
-  grid-template-columns: minmax(0,1fr);
-  gap: 13px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   min-width: 0;
-  color: #263143;
-  font: 520 12px/1.42 Fold, Arial, sans-serif;
+  color: var(--ed-ink);
+  font: 500 12.5px/1.45 Fold, Arial, sans-serif;
   text-align: left;
   letter-spacing: -.01em;
-  padding: 2px 0 12px;
+  padding-bottom: 12px;
 }
 .oi .oiLine, .oi .oiHeader > b, .oi .oiColor {
   display: flex;
-  gap: 5px;
+  gap: 6px;
   align-items: center;
   justify-content: space-between;
   min-width: 0;
 }
-.oi .oiHeader > b {margin-right: auto; gap: 7px; font-size: 14px; font-weight: 620}
-.oi .oiHeader > b svg {color: var(--blue)}
-.oi .oiHeader .btn {padding: 4px 6px; font-size: 12px; color: #515d70; gap: 3px}
-.oi .oiStack, .oi .oiGroup {display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; gap: 6px}
-.oi .oiGroup {gap: 11px; border-top: 1px solid #e4e7ed; padding-top: 13px}
-.oi .oiPair {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px}
+.oi .oiHeader > b {margin-right: auto; gap: 8px; font-size: 16px; font-weight: 500; letter-spacing: -.025em}
+.oi .oiHeader .btn {padding: 4px 6px; font-size: 12px; color: #4b4b4b; gap: 4px}
+.oi .oiStack, .oi .oiGroup {display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 6px}
+.oi .oiGroup {gap: 12px; border-top: 1px solid var(--ed-paper); padding-top: 16px}
+.oi .oiPair {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px}
 .oi input:not([type=color],[type=file]), .oi textarea, .oi select, .oi .oiColor {
   width: 100%;
   min-width: 0;
-  min-height: 34px;
-  font: 400 13px/1.4 Fold, Arial, sans-serif;
-  color: #20293a;
+  min-height: 36px;
+  font: 400 13.5px/1.45 Fold, Arial, sans-serif;
+  color: var(--ed-ink);
   background: white;
-  border: 1px solid #dce1e8;
-  border-radius: 7px;
-  padding: 7px 8px;
+  border: 1px solid var(--ed-field);
+  border-radius: 4px;
+  padding: 7px 9px;
   font-variant-numeric: tabular-nums;
 }
-.oi .oiColor {cursor: pointer; justify-content: flex-start; font-size: 11.5px; letter-spacing: -.02em; padding: 6px}
+.oi :is(input:not([type=color]), textarea, select, .oiColor):hover {border-color: #929292}
+.oi :is(input, textarea)::placeholder {color: #6b6b6b}
+.oi .oiColor {
+  cursor: pointer;
+  justify-content: flex-start;
+  font: 400 12px/1.3 var(--ed-mono);
+  padding: 6px;
+  gap: 8px;
+}
 .oi .oiColor input {
   border: 0;
-  border-radius: 4px;
+  border-radius: 3px;
   cursor: pointer;
   padding: 0;
   width: 22px;
@@ -47,15 +55,19 @@
   background: none;
 }
 .oi .oiColor input::-webkit-color-swatch-wrapper {padding: 0}
-.oi .oiColor input::-webkit-color-swatch {border: 1px solid #151f3b30; border-radius: 4px}
-.oi .oiColor input::-moz-color-swatch {border: 1px solid #151f3b30; border-radius: 4px}
-.oi .oiToggles {padding: 3px; border-radius: 8px; background: #f3f5f8; gap: 3px}
-.oi .oiToggles .btn {flex: 1; min-height: 30px; padding: 4px 5px; font-size: 15px; color: #404b5a}
-.oi .oiToggles .btn[aria-pressed=true] {background: white; color: var(--blue); box-shadow: 0 1px 4px #0e276e20}
-.oi .oiToggles .btn:hover {color: var(--blue)}
-.oi .oiToggles span {width: 1px; height: 17px; background: #d7dde6; margin: 0 3px}
-.oi .oiToggles em {font: italic 600 17px Georgia, serif}
-.oi small {font-weight: 430; line-height: 1.4}
-.oi .oiWarn {color: #9d331e}
-.oi textarea {min-height: 62px; max-height: 350px; resize: vertical}
-.oi :is(input,textarea,select):focus-visible {outline: 2px solid var(--blue); outline-offset: 1px}
+.oi .oiColor input::-webkit-color-swatch {border: 1px solid #0003; border-radius: 3px}
+.oi .oiColor input::-moz-color-swatch {border: 1px solid #0003; border-radius: 3px}
+.oi .oiToggles {padding: 3px; border-radius: 5px; background: #f1f1f1; gap: 3px}
+.oi .oiToggles .btn {flex: 1; min-height: 31px; padding: 4px; font-size: 15px; color: #393939}
+.oi .oiToggles .btn:hover {background: #dfdfdf; color: var(--ed-ink)}
+.oi .oiToggles .btn[aria-pressed=true] {background: var(--ed-ink); color: white}
+.oi .oiToggles span {width: 1px; height: 18px; background: #cfcfcf; margin: 0 3px}
+.oi .oiToggles em {font-size: 16px; font-style: italic; font-weight: 500}
+.oi small {color: #595959; font-weight: 400; line-height: 1.45}
+.oi .oiWarn {color: #b31b18}
+.oi textarea {min-height: 68px; max-height: 350px; resize: vertical}
+@media(max-width: 800px) {
+  .oi input:not([type=color],[type=file]), .oi textarea, .oi select {font-size: 16px; min-height: 40px}
+  .oi .oiToggles .btn {min-height: 38px}
+  .oi .oiColor {min-height: 40px}
+}

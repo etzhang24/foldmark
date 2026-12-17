@@ -455,7 +455,7 @@ function Editor({initial,home,workspace}) {
   const slots=Math.min(pageLimit-pages.length,12)
   const issues=[...new Set([...(current.warnings || []),...(check?.issues||[])])]
   const panelTitle={style:'Edit selection',elements:'Find on this page',pages:'Website pages',check:'Import review'}[panel]
-  const keyButton=(id,name,icon)=><Btn i={icon} className={width===id?'isActive':''} label={name} onClick={()=>resize(id)} />
+  const keyButton=(id,name,icon)=><Btn i={icon} aria-pressed={width===id} className={width===id?'isActive':''} label={name} onClick={()=>resize(id)} />
   return <div className={full?'layoutEditor fullPreview':'layoutEditor'}>
     {full && <Btn className="primary exitFull" i="back" onClick={()=>expand(false)}>Back to preview</Btn>}
     <header className="origHead">
@@ -466,23 +466,23 @@ function Editor({initial,home,workspace}) {
         <small aria-live="polite">{saved}</small>
         {!preview&&<><Btn label="Undo" i="undo" onClick={()=>rewind()} disabled={!pending.current&&!undo.current.length}/>
         <Btn label="Redo" i="redo" onClick={()=>rewind(true)} disabled={!redo.current.length}/></>}
-        <Btn className="border" i={preview?'edit':'eye'} onClick={()=>togglePreview(!preview)}>{preview?'Edit':'Preview'}</Btn>
+        <Btn className="border origCompact" label={preview?'Edit':'Preview'} i={preview?'edit':'eye'} onClick={()=>togglePreview(!preview)}><span>{preview?'Edit':'Preview'}</span></Btn>
         {workspace&&<Btn className="primary origTeamSave" onClick={share} disabled={!ready||saving||!!busy}>{saving?'Saving…':'Save for team'}</Btn>}
-        <Btn className={workspace?'border':'primary'} i="download" onClick={()=>{flush();popup('export')}}>Export</Btn>
+        <Btn className={workspace?'border origCompact':'primary'} label="Export" i="download" onClick={()=>{flush();popup('export')}}><span>Export</span></Btn>
       </div>
     </header>
     <div className="origTools">
       <div className="row">
-        <Btn className={panel==='pages'?'isActive':''} i="pages" onClick={()=>panelFor('pages')}>Pages ({pages.length})</Btn>
-        {!preview&&<Btn className={panel==='elements'?'isActive':''} i="builder" onClick={()=>panelFor('elements')} disabled={!ready}>Find</Btn>}
+        <Btn aria-pressed={panel==='pages'} className={panel==='pages'?'isActive':''} i="pages" onClick={()=>panelFor('pages')}>Pages ({pages.length})</Btn>
+        {!preview&&<Btn aria-pressed={panel==='elements'} className={panel==='elements'?'isActive':''} i="builder" onClick={()=>panelFor('elements')} disabled={!ready}>Find</Btn>}
         {!preview&&<Btn i="plus" onClick={()=>popup('add')} disabled={!ready}>Add</Btn>}
-        {!preview&&selected&&<Btn i="settings" className="origMobile" onClick={()=>panelFor('style')}>Style</Btn>}
+        {!preview&&selected&&<Btn i="settings" className="origMobile" aria-pressed={panel==='style'} onClick={()=>panelFor('style')}>Style</Btn>}
         {preview&&<Btn onClick={compare}>{before?'Show changes':'Before edits'}</Btn>}
         {preview&&<Btn className="border" onClick={()=>{show('');resize('desktop');expand(true)}}>Full screen</Btn>}
       </div>
-      <div className="row deviceChoice">{keyButton('desktop','Desktop','desktop')}{keyButton('tablet','Tablet','tablet')}{keyButton('phone','Phone','phone')}</div>
+      <div className="row deviceChoice" role="group" aria-label="Preview size">{keyButton('desktop','Desktop','desktop')}{keyButton('tablet','Tablet','tablet')}{keyButton('phone','Phone','phone')}</div>
       <div className="row">
-        <Btn i="check" className={panel==='check'?'isActive':''} onClick={()=>panelFor('check')}>Review{issues.length?' ('+issues.length+')':''}</Btn>
+        <Btn i="check" aria-pressed={panel==='check'} className={panel==='check'?'isActive':''} onClick={()=>panelFor('check')}>Review{issues.length?' ('+issues.length+')':''}</Btn>
         <a className="btn border origSource" href={current.url} target="_blank" rel="noopener noreferrer">View original ↗</a>
       </div>
     </div>
@@ -512,7 +512,7 @@ function Editor({initial,home,workspace}) {
         {panel==='style'&&selected&&<OriginalInspector el={selected} commit={()=>{commit();bind.current?.refresh()}} notify={notify}
           select={el=>bind.current?.select(el)} source={current.url}/>}
         {panel==='pages'&&<div className="origPages">
-          {pages.map((p,i)=><button key={p.url} className={i===page?'isCurrent':''} onClick={()=>changePage(i)} disabled={!!busy}>
+          {pages.map((p,i)=><button key={p.url} aria-current={i===page?'page':undefined} className={i===page?'isCurrent':''} onClick={()=>changePage(i)} disabled={!!busy}>
             <I n={i?'file':'home'}/><span>{p.title}<small>{new URL(p.url).pathname}</small></span></button>)}
           {available.length>0&&slots>0&&!before&&<>
             <h3>Add pages from this site</h3>
