@@ -55,7 +55,7 @@ async function trigger(url){
   }catch{return false}
 }
 
-export async function handleDelivery(db,email,data){
+export async function handleDelivery(db,email,data,binding){
   const {action,id}=data
   const status=()=>deliveryAction(db,email,'deliveryStatus',{id})
   const unverified={checked:false,deployed:null}
@@ -65,12 +65,12 @@ export async function handleDelivery(db,email,data){
     if(!current.canManage)problem(403,'Ask the person who started setup to finish connecting the website.')
     const row=await launchRecord(db,id)
     if(action==='deliveryCandidate')return {candidate:row&&!row.host&&row.expires>Date.now()?row.candidate:null}
-    return finish(db,email,data,current,row,publisherList(data.publishers||[]))
+    return finish(db,email,data,current,row,publisherList(data.publishers||[]),binding)
   }
   if(action==='deliveryStatus'){
     const current=await status()
     const row=await launchRecord(db,id)
-    if(row)return launchStatus(current,row)
+    if(row)return launchStatus(current,row,binding)
     const checked=current.connected && await check(current.host,await deliveryProof(db,id))
     return {...current,mode:current.setup?'pages':null,...(checked||unverified)}
   }
@@ -99,7 +99,7 @@ export async function handleDelivery(db,email,data){
       problem(400,'Prepare the staged website again. The publishing ZIP must fit within 9 MB.')
   }
   const row=await launchRecord(db,id)
-  if(row)return syncRelease(db,email,data,current,row)
+  if(row)return syncRelease(db,email,data,current,row,binding)
   const proof=await deliveryProof(db,id)
   const checked=await check(current.host,proof)
   if(!checked)problem(409,'The hosting connection couldn’t be verified. Check the Pages project before publishing.')

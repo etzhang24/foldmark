@@ -124,7 +124,7 @@ export default {
         if(!limit('publish:'+email,45))return busy()
         if(['deliveryPublish','deliveryRetry','deliveryRollback'].includes(data.action)&&
            !limit('build-request:'+email,6))return busy()
-        return json(await handleDelivery(db,email,data))
+        return json(await handleDelivery(db,email,data,env.PUBLIC_WEB))
       }
       if(typeof data.action==='string' && data.action.startsWith('stage')){
         const key=await digest(request.headers.get('authorization').slice(7))

@@ -1,3 +1,4 @@
+import {publicFetch,userAgent} from './publicFetch.mjs'
 // Internal page reader for the authenticated workspace Worker. Do not expose this endpoint through a local
 // development server. It relies on deployed Workers' global fetch() checking
 // the resolved IP at connection time, including after DNS changes.
@@ -131,7 +132,7 @@ function checkSite(url, allowedHost) {
   if (!allowedHost || url.hostname.replace(/^www\./,'') !== allowedHost)
     throw new Problem(403, 'This address is outside the approved website.')
 }
-async function readPage(raw, self, allowedHost) {
+async function readPage(raw, self, allowedHost, binding) {
   let url = address(raw)
   const signal = AbortSignal.timeout(18000)
   const seen = new Set()
@@ -141,12 +142,12 @@ async function readPage(raw, self, allowedHost) {
     seen.add(url.href)
     // Fresh HTTPS GET only. Never copy request headers, cookies, referer,
     // authorization, body or Cloudflare routing options from the caller.
-    const response = await fetch(url.href, {
+    const response = await publicFetch(binding,url.href, {
       method: 'GET',
       redirect: 'manual',
       credentials: 'omit',
       signal,
-      headers: { Accept: 'text/html, application/xhtml+xml', 'User-Agent': 'Foldmark/1.0 (+https://foldmark.columbia-software-solutions.workers.dev/)' },
+      headers: { Accept: 'text/html, application/xhtml+xml', 'User-Agent': userAgent },
     })
     if (redirects.has(response.status)) {
       await discard(response)
@@ -266,7 +267,7 @@ export async function approvedRead(request, env, allowedHost) {
           return error(503, 'Browser rendering is unavailable. Try importing the standard page.')
         throttle(ip, true)
       }
-      const page = await readPage(data.url, endpoint.hostname, allowedHost)
+      const page = await readPage(data.url, endpoint.hostname, allowedHost, env.PUBLIC_WEB)
       const result = data.render ? await renderPage(env.BROWSER, page.url) : page
       checkSite(new URL(result.url), allowedHost)
       return Response.json(result, { headers })

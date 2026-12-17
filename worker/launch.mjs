@@ -1,3 +1,4 @@
+import {publicFetch,userAgent} from './publicFetch.mjs'
 // The owner's Worker has just one scoped credential. Foldmark never gets
 // Cloudflare or GitHub credentials, DNS authority, or the power to edit code.
 import {automatic,deliveryAction} from './delivery.mjs'
@@ -41,11 +42,11 @@ export async function locate(db,{id,host,signature}={}){
     AND expires>? AND EXISTS (SELECT 1 FROM fmdelivery_connections WHERE site=? AND host IS NULL)`)
     .bind(host,id,row.proof,Date.now(),id)])
 }
-async function marker(host,hash){
+async function marker(host,hash,binding){
   try{
     const challenge=randomToken()
-    const response=await fetch('https://'+host+'/foldmark-status.json?challenge='+challenge,{
-      method:'GET',redirect:'manual',credentials:'omit',headers:{Accept:'application/json','Cache-Control':'no-cache'},
+    const response=await publicFetch(binding,'https://'+host+'/foldmark-status.json?challenge='+challenge,{
+      method:'GET',redirect:'manual',credentials:'omit',headers:{'User-Agent':userAgent,Accept:'application/json','Cache-Control':'no-cache'},
       signal:AbortSignal.timeout(6500)
     })
     if(response.status!==200||Number(response.headers.get('Content-Length'))>2048){
@@ -72,13 +73,13 @@ function details(status,row){
     expires:pairing?row.expires:undefined,
     customDomain:row?new URL(row.url).hostname:null,domainReady:false,checked:false,deployed:null}
 }
-export async function launchStatus(status,row){
+export async function launchStatus(status,row,binding){
   const out=details(status,row)
   if(!row?.host||!target(row.host)||row.host!==status.host)return out
   // Only probe an already approved host and never send it the installation
   // code, signing key, site content or browser headers.
-  const [service,domain]=await Promise.all([marker(row.host,row.keyHash),
-    status.release?marker(out.customDomain,row.keyHash):null])
+  const [service,domain]=await Promise.all([marker(row.host,row.keyHash,binding),
+    status.release?marker(out.customDomain,row.keyHash,binding):null])
   return {...out,...service,domainReady:!!domain&&domain.deployed===status.release?.id}
 }
 export async function start(db,email,id){
@@ -87,14 +88,14 @@ export async function start(db,email,id){
   if(!row||row.proof!==status.proof)stale()
   return {...details(status,row),code:id+'.'+key,deployUrl}
 }
-export async function finish(db,email,data,status,row,publishers){
+export async function finish(db,email,data,status,row,publishers,binding){
   const {id,proof}=data
   if(!status.canManage||!row||!proof||proof!==row.proof)fail(403,'Only the person who started setup can complete it.')
   if(!row.host&&row.expires<=Date.now())fail(409,'This setup code expired. Create a new one and update the code in Cloudflare.')
   const host=target(data.host)
   if(!host)fail(400,'Use the new website address ending in .workers.dev.')
   if(row.host&&row.host!==host)stale()
-  const checked=await marker(host,row.keyHash)
+  const checked=await marker(host,row.keyHash,binding)
   if(!checked)fail(409,'We couldn’t verify that site yet. Check the address, wait for Cloudflare to finish, and try again.')
   const updated=await deliveryAction(db,email,'deliveryConnect',{id,proof,host,hook:automatic,publishers})
   return {...details(updated,{...row,host}),...checked}
@@ -106,22 +107,22 @@ async function storedFiles(db,row,release){
   if(!view.results.length)stale()
   return launchFiles(view.results.map(f=>f.body).join(''))
 }
-async function send(row,release,previous,files){
+async function send(row,release,previous,files,binding){
   const {id,host,keyHash}=row
   const body=JSON.stringify({id,host,release,previous,expires:Date.now()+90000,files})
   if(body.length>13500000)fail(413,'Reduce image sizes before publishing this site.')
   const signature=await sign(keyHash,body)
   try{
-    const response=await fetch('https://'+host+'/_foldmark/release',{method:'POST',body,
-      headers:{'Content-Type':'application/json','X-Foldmark-Signature':signature},
+    const response=await publicFetch(binding,'https://'+host+'/_foldmark/release',{method:'POST',body,
+      headers:{'User-Agent':userAgent,'Content-Type':'application/json','X-Foldmark-Signature':signature},
       credentials:'omit',redirect:'manual',signal:AbortSignal.timeout(22000)})
     await response.body?.cancel()
     return response.ok
   }catch{return false}
 }
-export async function syncRelease(db,email,data,current,row){
+export async function syncRelease(db,email,data,current,row,binding){
   if(!row.host||target(row.host)!==row.host||row.host!==current.host)stale()
-  const checked=await marker(row.host,row.keyHash)
+  const checked=await marker(row.host,row.keyHash,binding)
   if(!checked)fail(409,'Your hosting connection couldn’t be verified. No update was sent.')
   // Validate the ZIP before moving the release pointer. Failed transfers
   // leave the existing site up and a retryable archive in the workspace.
@@ -131,7 +132,7 @@ export async function syncRelease(db,email,data,current,row){
   const release=next.release.id
   if(checked.deployed===release)return {...details(next,row),...checked,triggered:true}
   if(!files)files=await storedFiles(db,row,release)
-  const triggered=await send(row,release,checked.deployed,files)
-  const result=await marker(row.host,row.keyHash)
+  const triggered=await send(row,release,checked.deployed,files,binding)
+  const result=await marker(row.host,row.keyHash,binding)
   return {...details(next,row),...result,triggered:triggered||result?.deployed===release}
 }
