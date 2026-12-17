@@ -1,0 +1,147 @@
+.updatePanel {
+  --quiet: #596273;
+  font-size: 13px;
+}
+.updatePanel h4 {
+  margin: 15px 6px 6px;
+  color: var(--quiet);
+}
+.updatePanel small {
+  display: block;
+  line-height: 1.45;
+}
+.updatePage {
+  gap: 6px;
+  padding-top: 2px;
+}
+.updatePage select {
+  font-weight: 550;
+  text-overflow: ellipsis;
+}
+.updatePage .btn.icon {
+  width: 37px;
+  height: 37px;
+}
+.updatePanel .updateTask {
+  padding: 8px 7px;
+  letter-spacing: -0.012em;
+  font-weight: 500;
+}
+.updateTask svg:first-child {
+  color: #3356cc;
+}
+.updateTask svg:last-child,
+.updateEntry > svg:last-child {
+  color: #808797;
+}
+.updatePanel .updateTask:hover,
+.updatePanel .updateEntry:hover {
+  color: #1b41c9;
+  background: var(--soft);
+}
+.updateChecks {
+  background: #edf7f2;
+  color: #1b614b;
+  margin: 13px 0 4px;
+  border-radius: 9px;
+  padding: 3px;
+}
+.updateChecks.attention {
+  background: #fff5e4;
+  color: #84440e;
+}
+.updateEntry,
+.updateTitle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 9px;
+  text-align: left;
+  white-space: normal;
+  min-height: 40px;
+  padding: 8px 6px;
+  line-height: 1.42;
+  border-radius: 6px;
+}
+.updateTitle {
+  font-weight: 600;
+  min-height: 35px;
+  padding-inline: 8px;
+}
+.updateEntry span,
+.updateTitle span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.updateTitle small,
+.updateEntry b {
+  color: inherit;
+  font-size: 12px;
+  font-weight: 550;
+}
+.updateEntry img {
+  width: 46px;
+  height: 46px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.updateEntry time {
+  width: 46px;
+  color: var(--quiet);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.updateEntry small {
+  margin-top: 1px;
+  color: var(--quiet);
+}
+.updateChecks .updateEntry {
+  padding: 8px;
+  font-size: 12px;
+  border-top: 1px solid #8840001a;
+}
+.updateChecks .updateTitle:hover,
+.updateChecks .updateEntry:hover {
+  background: #ffffffa6;
+  color: inherit;
+}
+.updateHeading .linkbtn {
+  color: var(--blue);
+  font-weight: 550;
+  padding: 15px 6px 6px;
+}
+.updateList {
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  padding-block: 6px;
+}
+.updateList b {
+  font-size: 14px;
+}
+.updateList small {
+  margin-top: 2px;
+}
+.updateList .btn.full {
+  white-space: normal;
+}
+@media (max-width: 760px) {
+  .updatePanel .listrow,
+  .updatePanel .btn,
+  .updateEntry,
+  .updateTitle,
+  .updatePage .btn.icon,
+  .updatePage select {
+    min-height: 44px;
+  }
+  .updatePanel .listrow,
+  .updateEntry,
+  .updateList .btn {
+    font-size: 14px;
+  }
+  .updateChecks .updateEntry {
+    font-size: 13px;
+  }
+}

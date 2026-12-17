@@ -4,7 +4,9 @@ import { saveFile, pathName } from './data.js'
 import { live, audit, bundle, verifyFiles, releaseId } from './release.js'
 import { htmlForPage } from './Public.jsx'
 import { importFiles, importSource, importUrl } from './import.js'
-import { blank, uid, block } from './model.js'
+import { ImportReport, MigrationReview } from './Migration.jsx'
+import { CloudPanel } from './Cloud.jsx'
+import { layouts, inferred, addPage, starter } from './templates.js'
 
 // Use the same HTML reader as a visitor would use for their own page.
 const samplePage = `<!doctype html>
@@ -57,6 +59,7 @@ export function Imports({ close, replace, api, status }) {
               {count(site.actions.length, 'button')}
             </p>
           </div>
+          <ImportReport site={site} setSite={choose} />
           {site.notes.slice(0, 4).map((x, i) => (
             <p className="hint" key={i}>
               {x}
@@ -127,13 +130,13 @@ export function Imports({ close, replace, api, status }) {
             <Field label="Import one public page" placeholder="https://…" value={value} set={set} />
             <div className="row">
               <small>
-                Requires cross-site access. If blocked, save the page as HTML and choose the file
-                above.
+                Use a public HTTPS page. If blocked, Foldmark can retry approved domains through
+                CSS. You can also save the HTML or paste it below.
               </small>
               <Btn
                 className="border"
                 disabled={!value.trim()}
-                onClick={() => read(() => importUrl(value))}
+                onClick={() => read(() => importUrl(value, status.cloud ? api : undefined))}
               >
                 Read URL
               </Btn>
@@ -165,20 +168,27 @@ export function Imports({ close, replace, api, status }) {
 export function NewPage({ ctx, close, newSite }) {
   const { change, replace, go, site } = ctx
   const [name, set] = useState('')
+  const [template, choose] = useState(newSite ? 'plain' : 'auto')
+  const [error, report] = useState('')
   const path = pathName(name)
   const invalid = !newSite && site.pages.some((p) => p.path === path)
   function create() {
-    const sec = block('hero', { title: name.trim(), body: 'Write your introduction here.' })
-    if (newSite) {
-      const fresh = blank(name.trim())
-      fresh.pages[0].sections.push(sec)
-      replace(fresh)
-    } else {
-      const id = uid()
-      change((d) => d.pages.push({ id, name: name.trim(), path, description: '', sections: [sec] }))
-      go(id)
+    if (!name.trim() || invalid) return
+    try {
+      if (newSite) replace(starter(name.trim(), template))
+      else {
+        let page
+        change((d) => {
+          page = addPage(d, name.trim(), template)
+        })
+        go(page.id)
+        const cid = page.sections.find((s) => s.collection)?.collection
+        if (cid) ctx.show({ id: 'collection', cid })
+      }
+      close()
+    } catch (e) {
+      report(e.message)
     }
-    close()
   }
   return (
     <Modal title={newSite ? 'New site' : 'New page'} close={close}>
@@ -189,6 +199,30 @@ export function NewPage({ ctx, close, newSite }) {
         }}
       >
         <Field label={newSite ? 'Site name' : 'Page name'} value={name} set={set} autoFocus />
+        <Field
+          label={newSite ? 'Starting layout' : 'Page layout'}
+          options={
+            newSite
+              ? [
+                  ['plain', 'Blank site'],
+                  ['nonprofit', 'Nonprofit · Events, Volunteer, Give'],
+                  ['business', 'Small business · Services, booking, hours'],
+                ]
+              : layouts
+          }
+          value={template}
+          set={choose}
+        />
+        {template === 'auto' && name.trim() && inferred(name) !== 'plain' && (
+          <p className="templateHint">
+            Includes {layouts.find(([id]) => id === inferred(name))[1].toLowerCase()}.
+          </p>
+        )}
+        {error && (
+          <p className="warn" role="alert">
+            {error}
+          </p>
+        )}
         {newSite ? (
           <p>Your current project will move to History on this device.</p>
         ) : (
@@ -206,7 +240,7 @@ export function NewPage({ ctx, close, newSite }) {
 }
 
 export function Review({ ctx, close }) {
-  const { site, go, show, change, checkpoint, notify, demo } = ctx
+  const { site, change, checkpoint, notify, demo } = ctx
   const [url, set] = useState(''),
     [results, update] = useState([]),
     [busy, wait] = useState(false),
@@ -260,22 +294,50 @@ export function Review({ ctx, close }) {
         <p>
           {count(site.pages.length, 'page')} ·{' '}
           {demo
-            ? 'Nothing has been published.'
+            ? 'Changes stay in this draft until you publish.'
             : count(site.redirects.length, 'redirect') + ' · Revision ' + releaseId(site)}
         </p>
-        {demo && !issues.length && <p>Site checks passed.</p>}
-        {errors > 0 && <p>Fix {count(errors, 'issue')} before downloading the site ZIP.</p>}
+        {demo && !issues.length && (
+          <p>Local checks passed. Test signups and donations with the provider before sharing.</p>
+        )}
+        {errors > 0 && <p>Fix {count(errors, 'issue')} before sharing or exporting.</p>}
       </div>
       {!demo && issues.length === 0 && (
         <p>Local checks passed. Test outside services before switching your domain.</p>
       )}
+      <MigrationReview site={site} change={change} />
+      {issues
+        .filter((x) => !x.migrationId)
+        .map((x, i) => (
+          <div key={i} className={'issue ' + x.level}>
+            <I n="warning" />
+            <div>{x.message}</div>
+            {(x.pageId || x.actionId || x.collectionId) && (
+              <Btn
+                className="border"
+                onClick={() => {
+                  close()
+                  ctx.fix(x)
+                }}
+              >
+                Edit
+              </Btn>
+            )}
+          </div>
+        ))}
+      {demo && !ctx.guided && <CloudPanel ctx={ctx} blocked={errors > 0} close={close} />}
+      {demo && <h4>Download a copy</h4>}
       {demo && (
         <>
           <p>
             Download an editable copy to open in any browser. It includes notes and hidden sections,
             so only share it with your team.
           </p>
-          <Btn i="download" className="primary full" onClick={downloadEditor}>
+          <Btn
+            i="download"
+            className={ctx.guided ? 'primary full' : 'border full'}
+            onClick={downloadEditor}
+          >
             Download editable copy
           </Btn>
           {editorCopy === site && (
@@ -288,27 +350,6 @@ export function Review({ ctx, close }) {
           )}
         </>
       )}
-      {issues.map((x, i) => (
-        <div key={i} className={'issue ' + x.level}>
-          <I n="warning" />
-          <div>{x.message}</div>
-          {(x.pageId || x.actionId) && (
-            <Btn
-              className="border"
-              onClick={() => {
-                close()
-                if (x.actionId) show({ id: 'action', aid: x.actionId })
-                else {
-                  go(x.pageId)
-                  show({ id: 'page' })
-                }
-              }}
-            >
-              Edit
-            </Btn>
-          )}
-        </div>
-      ))}
       {demo && (
         <>
           <p>

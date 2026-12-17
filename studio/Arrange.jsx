@@ -243,7 +243,8 @@ export function makeTools(ctx, pad, panel, toggle, dialog, mobile) {
         box.image = source
         box.alt = alt
       } else if (type === 'button') {
-        const a = newAction('Learn more', site.pages.find((p) => p.id !== page.id)?.path || '/')
+        // Guessing a destination makes an unfinished signup look ready to publish.
+        const a = newAction('Learn more')
         d.actions.push(a)
         box.action = a.id
         box.text = a.label
@@ -252,6 +253,10 @@ export function makeTools(ctx, pad, panel, toggle, dialog, mobile) {
       dest.boxes.push(box)
     })
     reveal(to, id, type === 'text' && source !== 'copy')
+    if (type === 'button' && source !== 'copy') {
+      if (window.innerWidth <= 760) toggle(true)
+      notify('Choose a page or enter a destination for this button.')
+    }
   }
   function imagePick(src, alt, replace) {
     dialog('')

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { migrationSchema } from './Migration.js'
 export const uid = () => 'f' + crypto.randomUUID().replaceAll('-', '').slice(0, 12)
 const str = z.string().max(200000),
   id = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,90}$/)
@@ -51,13 +52,19 @@ const frame = z
   })
   .partial()
 const field = z.object({ id, label: str, type: z.enum(['text', 'image', 'link', 'date']) })
-const record = z.object({ id, values: z.record(id, image), action: z.string() })
+const record = z.object({
+  id,
+  values: z.record(id, image),
+  action: z.string(),
+  translationSource: z.string().optional(),
+})
 const collection = z.object({
   id,
   name: str,
   fields: z.array(field),
   items: z.array(record),
   archive: z.boolean(),
+  byDate: z.boolean().optional(),
   search: z.boolean().optional(),
 })
 const action = z.object({
@@ -78,6 +85,8 @@ const section = z.object({
   alt: str,
   action: str,
   collection: str,
+  eventId: id.optional(),
+  collectionId: id.optional(),
   layout: z.enum(['left', 'right', 'center', 'grid', 'list']),
   tone: z.enum(['paper', 'white', 'accent', 'tint']),
   size: z.number().min(0.5).max(2),
@@ -102,6 +111,7 @@ export const schema = z.object({
   actions: z.array(action),
   redirects: z.array(z.object({ from: str, to: str })),
   notes: z.array(str),
+  migration: migrationSchema.optional(),
 })
 export function block(type = 'text', changes = {}) {
   return {

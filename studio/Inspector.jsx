@@ -2,6 +2,15 @@ import React, { useState } from 'react'
 import { I, Btn, Check, Field, Picture } from './ui.jsx'
 import { uid, newAction, block } from './model.js'
 import { safeLink } from './release.js'
+import { EntryEditor } from './EntryEditor.jsx'
+import {
+  actionScope,
+  isEvent,
+  orderedItems,
+  chronological,
+  eventFields,
+  translationPending,
+} from './events.js'
 import { find, uses, formats, firstText, archived, reorder, expired } from './data.js'
 
 export function Inspector({ ctx }) {
@@ -22,7 +31,9 @@ export function Inspector({ ctx }) {
     change(
       (d) => {
         const o = fn(d)
-        if (o) o[prop] = value
+        if (!o) return
+        o[prop] = value
+        if (fn === section && value && o.frames?.[prop]?.hidden) delete o.frames[prop].hidden
       },
       nav.id + nav.sid + nav.iid + prop,
     )
@@ -337,10 +348,17 @@ export function Inspector({ ctx }) {
       </>
     )
   if (nav.id === 'collection' && c) {
-    const add = () => {
-      const record = { id: uid(), action: '', values: {} }
-      change((d) => col(d).items.push(record))
-      show({ ...nav, id: 'item', iid: record.id })
+    const add = () => show({ id: 'newItem', cid: c.id, back: nav })
+    const event = isEvent(c)
+    const date = eventFields(c).date
+    const note = (x) => {
+      if (archived(c, x, day)) return 'Past'
+      if (translationPending(c, x)) return 'Translation'
+      if (!event || !x.values[date]) return null
+      const when = new Date(x.values[date] + 'T12:00:00')
+      return Number.isFinite(+when)
+        ? when.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        : null
     }
     return (
       <>
@@ -348,171 +366,178 @@ export function Inspector({ ctx }) {
         <small>{used(c.id)}</small>
         <div className="grouphead">
           <h4>Entries</h4>
-          <Btn i="plus" label="Add entry" onClick={add} />
+          <Btn i="plus" label={'New ' + (event ? 'event' : 'entry')} onClick={add} />
         </div>
-        {c.items.map((x) => (
+        {orderedItems(c, day).map((x) => (
           <div key={x.id}>
             {row(
               x.values[firstText(c)] || 'Untitled',
               'file',
               () => show({ ...nav, id: 'item', iid: x.id }),
-              archived(c, x, day) ? 'Past' : null,
+              note(x),
             )}
           </div>
         ))}
         <Btn i="plus" className="border full" onClick={add}>
-          Add entry
+          Add {event ? 'event' : 'entry'}
         </Btn>
-        <h4>Fields</h4>
-        {c.fields.map((x, i) => (
-          <div className="row compact" key={x.id}>
-            <input
-              aria-label={'Field ' + (i + 1)}
-              value={x.label}
-              onChange={(e) => change((d) => (col(d).fields[i].label = e.target.value), x.id)}
-            />
-            <small>{x.type}</small>
-            <Btn
-              i="trash"
-              label={'Delete ' + x.label}
-              disabled={x.id === firstText(c)}
-              onClick={() =>
-                confirm('Remove this field from all entries?', () =>
-                  change((d) => {
-                    const list = col(d)
-                    list.fields.splice(i, 1)
-                    for (const m of list.items) {
-                      delete m.values[x.id]
-                      delete m.values[x.id + 'Alt']
-                    }
-                  }),
-                )
-              }
-            />
-          </div>
-        ))}
-        <Field
-          label="New field"
-          value={fieldName}
-          set={setName}
-          placeholder="Headshot, price, details…"
-        />
-        <div className="row">
-          <select
-            aria-label="New field type"
-            value={kind}
-            onChange={(e) => setKind(e.target.value)}
-          >
-            {['text', 'image', 'link', 'date'].map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-          <Btn
-            i="plus"
-            className="border"
-            disabled={!fieldName.trim()}
-            onClick={() => {
-              change((d) => col(d).fields.push({ id: uid(), label: fieldName.trim(), type: kind }))
-              setName('')
-            }}
-          >
-            Add field
-          </Btn>
-        </div>
-        <Check value={!!c.search} set={(v) => patch(col, 'search', v)}>
-          Let visitors search this collection
-        </Check>
-        {c.fields.some((f) => f.type === 'date') && (
-          <Check value={c.archive} set={(v) => patch(col, 'archive', v)}>
-            Hide past entries on every page
+        {date && (
+          <Check value={chronological(c)} set={(v) => patch(col, 'byDate', v)}>
+            Show in date order on every page
           </Check>
         )}
-        {prop(col, 'name', 'Collection name')}
-        {row('Show on ' + page.name, 'plus', () => insert('collection', c.id))}
-        <Btn
-          className="danger"
-          disabled={!!uses(site, c.id).length}
-          onClick={() =>
-            confirm('Remove this collection?', () => {
-              change((d) => (d.collections = d.collections.filter((x) => x.id !== c.id)))
-              show({ id: 'content' })
-            })
-          }
-        >
-          Delete unused collection
-        </Btn>
-      </>
-    )
-  }
-  if (nav.id === 'item' && it) {
-    const back = { ...nav, id: 'collection', iid: undefined }
-    return (
-      <>
-        {header(c.name, back)}
-        <div className="row">
-          {shifts(c.items, c.items.indexOf(it), (d) => col(d).items)}
+        <details open={ctx.design !== false || nav.editFields || undefined}>
+          <summary style={{ cursor: 'pointer', fontWeight: 550, fontSize: 13 }}>
+            Fields and settings
+          </summary>
+          <h4>Fields</h4>
+          {c.fields.map((x, i) => (
+            <div className="row compact" key={x.id}>
+              <input
+                aria-label={'Field ' + (i + 1)}
+                value={x.label}
+                onChange={(e) => change((d) => (col(d).fields[i].label = e.target.value), x.id)}
+              />
+              <small style={{ flexShrink: 0 }}>{x.type}</small>
+              <Btn
+                i="trash"
+                label={'Delete ' + x.label}
+                disabled={x.id === firstText(c)}
+                onClick={() =>
+                  confirm('Remove this field from all entries?', () =>
+                    change((d) => {
+                      const list = col(d)
+                      list.fields.splice(i, 1)
+                      if (!list.fields.some((f) => f.type === 'date')) {
+                        list.archive = false
+                        delete list.byDate
+                      }
+                      for (const m of list.items) {
+                        delete m.values[x.id]
+                        delete m.values[x.id + 'Alt']
+                      }
+                    }),
+                  )
+                }
+              />
+            </div>
+          ))}
+          <Field
+            label="New field"
+            value={fieldName}
+            set={setName}
+            placeholder={kind === 'translation' ? 'Spanish, French…' : 'Headshot, price, details…'}
+          />
+          <div className="row">
+            <select
+              aria-label="New field type"
+              value={kind}
+              onChange={(e) => setKind(e.target.value)}
+            >
+              {['text', 'image', 'link', 'date', 'translation'].map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+            <Btn
+              i="plus"
+              className="border"
+              disabled={!fieldName.trim()}
+              onClick={() => {
+                const translation = kind === 'translation'
+                const label = (translation ? 'Translation · ' : '') + fieldName.trim()
+                change((d) =>
+                  col(d).fields.push({ id: uid(), label, type: translation ? 'text' : kind }),
+                )
+                setName('')
+              }}
+            >
+              Add field
+            </Btn>
+          </div>
+          {kind === 'translation' && (
+            <small>
+              Enter the language above. Review each translation whenever the original text changes.
+            </small>
+          )}
+          <Check value={!!c.search} set={(v) => patch(col, 'search', v)}>
+            Let visitors search this collection
+          </Check>
+          {c.fields.some((f) => f.type === 'date') && (
+            <Check value={c.archive} set={(v) => patch(col, 'archive', v)}>
+              Hide past entries on every page
+            </Check>
+          )}
+          {prop(col, 'name', 'Collection name')}
+          {row('Show on ' + page.name, 'plus', () => insert('collection', c.id))}
           <Btn
-            i="trash"
             className="danger"
-            label="Remove entry"
+            disabled={!!uses(site, c.id).length}
             onClick={() =>
-              confirm('Delete this entry everywhere?', () => {
-                change((d) => (col(d).items = col(d).items.filter((x) => x.id !== it.id)))
-                show(back)
+              confirm('Remove this collection?', () => {
+                change((d) => (d.collections = d.collections.filter((x) => x.id !== c.id)))
+                show({ id: 'content' })
               })
             }
-          />
-        </div>
-        {archived(c, it, day) && (
-          <p className="warn">Hidden across the site because its date has passed.</p>
-        )}
-        {c.fields.map((f) => {
-          const set = (x, key = f.id) =>
-            change((d) => {
-              item(d).values[key] = x
-            }, it.id + key)
-          return (
-            <div key={f.id}>
-              {f.type === 'image' ? (
-                <>
-                  <Picture label={f.label} value={it.values[f.id]} alert={notify} set={set} />
-                  {it.values[f.id] && (
-                    <Field
-                      label="Image description"
-                      value={it.values[f.id + 'Alt']}
-                      set={(v) => set(v, f.id + 'Alt')}
-                    />
-                  )}
-                </>
-              ) : (
-                <Field
-                  label={f.label}
-                  type={
-                    f.type === 'date'
-                      ? 'date'
-                      : f.type === 'text' && firstText(c) !== f.id
-                        ? 'area'
-                        : 'text'
-                  }
-                  value={it.values[f.id]}
-                  set={set}
-                />
-              )}
-            </div>
-          )
-        })}
-        {actions(item)}
-        <Btn className="border full" onClick={() => show(back)}>
-          Done
-        </Btn>
+          >
+            Delete unused collection
+          </Btn>
+        </details>
       </>
     )
   }
+  if ((nav.id === 'item' && it) || (nav.id === 'newItem' && (c || nav.newList)))
+    return (
+      <EntryEditor ctx={ctx} list={c || nav.newList} entry={it} header={header} shifts={shifts} />
+    )
   if (nav.id === 'action' && a) {
     const url = safeLink(a.url, site)
+    const scope = actionScope(site, a.id)
+    const back = nav.back || { id: 'content' }
+    const source = (d) => {
+      if (back.id === 'style') return d.navAction === a.id ? d : null
+      const section = find(pg(d).sections, back.sid)
+      if (!section) return null
+      const owner = find(section.boxes || [], back.eid) || section
+      return owner.action === a.id ? owner : null
+    }
+    const all =
+      scope.count +
+      ' places on ' +
+      scope.pages.length +
+      (scope.pages.length === 1 ? ' page' : ' pages')
+    if (scope.count > 1 && !nav.applyAll)
+      return (
+        <>
+          {header('Shared button', back)}
+          <p>
+            “{a.label}” appears in {all}.
+          </p>
+          <p className="hint">{scope.pages.join(', ')}</p>
+          {source(site) && back.id !== 'style' && (
+            <Btn
+              className="primary full"
+              onClick={() => {
+                const copy = { ...a, id: uid() }
+                change((d) => {
+                  d.actions.push(copy)
+                  source(d).action = copy.id
+                })
+                show({ ...nav, aid: copy.id })
+              }}
+            >
+              Edit only this button
+            </Btn>
+          )}
+          <Btn className="border full" onClick={() => show({ ...nav, applyAll: true })}>
+            Edit all {scope.count} places
+          </Btn>
+          <p className="hint">To change one event, open it from the event list.</p>
+        </>
+      )
     return (
       <>
-        {header('Shared button', nav.back || { id: 'content' })}
+        {header(scope.count > 1 ? 'Shared button' : 'Button settings', back)}
+        {scope.count > 1 && <p className="callout">Changes apply to all {all}.</p>}
         <small>{used(a.id)}</small>
         {prop(action, 'label', 'Button label')}
         <Field
@@ -551,6 +576,9 @@ export function Inspector({ ctx }) {
             </Check>
           </>
         )}
+        <Btn className="primary full" onClick={() => show(back)}>
+          Done
+        </Btn>
         {!uses(site, a.id).length && (
           <Btn
             className="danger"

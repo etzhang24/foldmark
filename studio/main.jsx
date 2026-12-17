@@ -16,9 +16,12 @@ import { I, Btn, Field, Logo, Modal, Check } from './ui.jsx'
 import { Site, publicStyle } from './Public.jsx'
 import { Inspector } from './Inspector.jsx'
 import { Imports, NewPage, Review } from './Dialogs.jsx'
-import { plan, execute } from './planner.js'
+import { plan, execute, syncEventBanners } from './planner.js'
 import { api, local } from './store.js'
 import css from './studio.css'
+import { Updates, updatesCss } from './Updates.jsx'
+import { SharedPage, cloudCss } from './Cloud.jsx'
+import modeCss from './mode.css'
 import { Gallery, Tools, makeTools, selection } from './Arrange.jsx'
 import { ElementPanel } from './ElementPanel.jsx'
 import arrangeCss from './arrange.css'
@@ -51,7 +54,7 @@ const sample = () => {
   return data
 }
 
-const label = { pages: 'Pages', content: 'Content', style: 'Design' }
+const label = { pages: 'Pages', content: 'Content', style: 'Theme' }
 const short = (v) => (v.length > 55 ? v.slice(0, 54) + '…' : v)
 const narrow = () => window.matchMedia('(max-width:760px)').matches
 const prompts = [
@@ -63,16 +66,19 @@ const prompts = [
   'Add a banner saying Registration is open until ' + (new Date().getFullYear() + 1) + '-06-30',
 ]
 const h = document.createElement('style')
-h.textContent = publicStyle + css + tourCss + panelCss + arrangeCss
+h.textContent =
+  publicStyle + css + tourCss + panelCss + arrangeCss + updatesCss + modeCss + cloudCss
 document.head.append(h)
 function Studio({ initial, history, fresh }) {
   const [welcome, greet] = useState(demo && location.hash !== '#editor'),
     [hasDraft, rememberDraft] = useState(!fresh || !welcome),
     [step, guide] = useState(0)
   const originalHeading = 'A garden for everyone.'
+  const [design, setDesign] = useState(false)
+  const rootPanel = () => ({ id: design ? 'pages' : 'updates' })
   const [site, setSite] = useState(initial),
     [pid, pageTo] = useState(initial.pages[0].id),
-    [nav, panel] = useState({ id: 'pages' }),
+    [nav, panel] = useState(rootPanel),
     [popup, dialog] = useState('')
   const [width, resize] = useState('desktop'),
     [preview, view] = useState(false),
@@ -84,6 +90,7 @@ function Studio({ initial, history, fresh }) {
     [error, report] = useState(''),
     [cloud, enable] = useState(false),
     [code, team] = useState(''),
+    [workspaceCode, setWorkspaceCode] = useState(''),
     [small, smallCanvas] = useState(narrow)
   const [versions, saveVersions] = useState(history),
     [status, server] = useState({}),
@@ -138,7 +145,7 @@ function Studio({ initial, history, fresh }) {
   }, [site.name, welcome])
   useEffect(() => {
     if (side.current) side.current.scrollTop = 0
-  }, [nav.id, nav.sid, nav.cid, nav.iid, nav.aid, nav.eid])
+  }, [nav.id, nav.sid, nav.cid, nav.iid, nav.aid, nav.eid, nav.task])
   useEffect(() => {
     const sheet = pad.current?.querySelector('.sheet')
     if (!sheet || !window.ResizeObserver) return
@@ -151,17 +158,42 @@ function Studio({ initial, history, fresh }) {
     panel(next)
     if (narrow()) toggle(true)
   }
+  function switchMode(next) {
+    setDesign(next)
+    if (!next) guide(0)
+    panel({ id: next ? 'pages' : 'updates' })
+    toggle(false)
+  }
+  function fix(x) {
+    if (x.migrationId) return dialog('review')
+    if (x.pageId) go(x.pageId)
+    if (x.collectionId && x.itemId) show({ id: 'item', cid: x.collectionId, iid: x.itemId })
+    else if (x.actionId) show({ id: 'action', aid: x.actionId })
+    else if (x.collectionId) show({ id: 'collection', cid: x.collectionId })
+    else if (x.sectionId) {
+      show(
+        x.elementId
+          ? { id: 'element', sid: x.sectionId, eid: x.elementId }
+          : { id: 'section', sid: x.sectionId },
+      )
+      focus(x.sectionId)
+    } else if (x.pageId && /no sections visible/i.test(x.message || '')) {
+      const first = find(site.pages, x.pageId)?.sections[0]
+      show(first ? { id: 'section', sid: first.id } : { id: 'insert' })
+    } else if (x.pageId) show({ id: 'page' })
+    else dialog('review')
+  }
   function reset() {
     request.current++
     wait(false)
     propose(null)
     report('')
-    panel({ id: 'pages' })
+    panel(rootPanel())
     toggle(false)
   }
   function go(id, stay = false) {
     pageTo(id)
-    panel({ id: 'pages' })
+    panel(rootPanel())
     toggle(false)
     if (!stay && pad.current) pad.current.scrollTop = 0
   }
@@ -180,6 +212,7 @@ function Studio({ initial, history, fresh }) {
       undo.current = [...undo.current.slice(-29), site]
     last.current = { group, at: Date.now() }
     redo.current = []
+    syncEventBanners(site, next)
     setSite(next)
   }
   function change(f, group) {
@@ -213,6 +246,7 @@ function Studio({ initial, history, fresh }) {
     checkpoint('Previous project')
     connect(rev)
     reset()
+    switchMode(false)
     write('')
     setSite(valid)
     pageTo(valid.pages[0].id)
@@ -260,6 +294,7 @@ function Studio({ initial, history, fresh }) {
     const keys = (e) => {
       if (popup || welcome) return
       if (
+        design &&
         nav.id === 'element' &&
         !preview &&
         !draft &&
@@ -281,7 +316,7 @@ function Studio({ initial, history, fresh }) {
         if (draft || thinking) reset()
         else if (preview) view(false)
         else if (drawer) toggle(false)
-        else panel({ id: 'pages' })
+        else panel(rootPanel())
       }
       if (!(e.metaKey || e.ctrlKey)) return
       if (e.key === 's') {
@@ -310,8 +345,20 @@ function Studio({ initial, history, fresh }) {
     small,
   )
   const edit = {
+    design,
     eid: nav.eid,
-    pick: visual.pick,
+    pick: (sid, eid) => {
+      const s = find(page.sections, sid)
+      const item = selection(site, s, eid)
+      if (!design && item?.card && item.type !== 'text' && item.type !== 'image') {
+        const c = find(site.collections, s.collection)
+        const record = c?.items.find((row) => row.values === item.owner)
+        if (record) return show({ id: 'item', sid, cid: c.id, iid: record.id })
+      }
+      if (!design && (item?.type === 'image' || item?.type === 'button'))
+        return show({ id: 'element', sid, eid })
+      visual.pick(sid, eid)
+    },
     commit: visual.commit,
     boxText: visual.boxText,
     drag,
@@ -322,15 +369,19 @@ function Studio({ initial, history, fresh }) {
     },
     action: (aid) => show({ id: 'action', aid }),
     selected: nav.sid,
-    select,
-    theme: () => show({ id: 'style' }),
+    select: (id) => {
+      if (design) select(id)
+      else panel(rootPanel())
+    },
+    theme: () => design && show({ id: 'style' }),
     name: (v) => change((d) => (d.name = v), 'inline-name'),
     patch: (id, props) =>
       change(
         (d) => Object.assign(find(find(d.pages, page.id).sections, id), props),
         'inline-' + id + '-' + Object.keys(props)[0],
       ),
-    item: (sid, cid, iid) => show({ id: 'item', sid, cid, iid }),
+    item: (sid, cid, iid, registration = false) =>
+      show({ id: 'item', sid, cid, iid, registration }),
     value: (cid, iid, f, v) =>
       change(
         (d) => (find(find(d.collections, cid).items, iid).values[f] = v),
@@ -338,6 +389,16 @@ function Studio({ initial, history, fresh }) {
       ),
   }
   const ctx = {
+    design,
+    switchMode,
+    dialog,
+    build,
+    openBuilder,
+    fix,
+    status,
+    focus,
+    workspaceCode,
+    setWorkspaceCode,
     visual,
     site,
     page,
@@ -363,7 +424,7 @@ function Studio({ initial, history, fresh }) {
       notify(
         step === 3
           ? 'Tour complete. Keep editing, or choose Guide to start again.'
-          : 'Back in the editor. Your live site hasn’t changed.',
+          : 'Back in the editor. Changes save to this browser.',
       )
     },
   }
@@ -454,9 +515,10 @@ function Studio({ initial, history, fresh }) {
           ?.querySelector('[data-section="' + sec.id + '"] [data-key="' + draft.elementId + '"]')
           ?.scrollIntoView({ block: 'nearest' }),
       )
-    } else if (sec?.collection) show({ id: 'collection', cid: sec.collection, sid: sec.id })
+    } else if (sec?.collection)
+      show({ id: 'collection', cid: sec.collection, sid: sec.id, editFields: true })
     else if (sec) select(sec.id, true)
-    else show({ id: 'pages' })
+    else show(rootPanel())
     notify('Changes applied to your draft. Undo anytime.')
   }
   function openEditor() {
@@ -472,6 +534,7 @@ function Studio({ initial, history, fresh }) {
     onDate('')
     write('')
     team('')
+    setWorkspaceCode('')
     enable(false)
     msg('')
     greet(true)
@@ -492,6 +555,7 @@ function Studio({ initial, history, fresh }) {
   function startTour() {
     if (hasDraft) replace(sample())
     if (welcome) openEditor()
+    switchMode(true)
     guide(1)
   }
   function openGuide() {
@@ -580,7 +644,18 @@ function Studio({ initial, history, fresh }) {
       </div>
     )
   }
-  const tabs = ['pages', 'content', 'style'].includes(nav.id)
+  const tabs = ['updates', 'pages', 'content', 'style'].includes(nav.id)
+  const tabLabels = design ? label : { updates: 'Tasks', pages: 'Pages', content: 'Content' }
+  const modeSwitch = (
+    <div className="modeSwitch" role="group" aria-label="Editor mode">
+      <Btn i="edit" aria-pressed={!design} onClick={() => switchMode(false)}>
+        Update
+      </Btn>
+      <Btn i="style" aria-pressed={design} onClick={() => switchMode(true)}>
+        Design
+      </Btn>
+    </div>
+  )
   function pageList() {
     return (
       <>
@@ -599,7 +674,7 @@ function Studio({ initial, history, fresh }) {
                 <Btn i="settings" label="Page settings" onClick={() => show({ id: 'page' })} />
               )}
             </div>
-            {page.id === p.id && (
+            {design && page.id === p.id && (
               <div className="layers">
                 {p.sections.map((s, i) => (
                   <button
@@ -664,6 +739,10 @@ function Studio({ initial, history, fresh }) {
           openGuide()
         }}
         skip={openEditor}
+        create={() => {
+          openEditor()
+          dialog('new')
+        }}
         bring={() => {
           openEditor()
           dialog('import')
@@ -675,6 +754,7 @@ function Studio({ initial, history, fresh }) {
       className={
         (step === 1 ? 'guiding ' : '') +
         'studio ' +
+        (design ? 'designMode ' : 'updateMode ') +
         (drawer ? 'drawer ' : '') +
         (preview ? 'preview' : '')
       }
@@ -698,10 +778,19 @@ function Studio({ initial, history, fresh }) {
           >
             <Logo />
             <b>Foldmark</b>
-            {demo && <span><I n="back" size={15} /> Home</span>}
+            {demo && (
+              <span>
+                <I n="back" size={15} /> Home
+              </span>
+            )}
           </button>
           <span className="slash">/</span>
-          <button className="projectName" aria-label={demo ? 'Project menu' : undefined} disabled={locked} onClick={() => dialog('project')}>
+          <button
+            className="projectName"
+            aria-label={demo ? 'Project menu' : undefined}
+            disabled={locked}
+            onClick={() => dialog('project')}
+          >
             <span>{site.name}</span>
             <I n="down" size={13} />
           </button>
@@ -736,7 +825,8 @@ function Studio({ initial, history, fresh }) {
               className="look"
               label={preview ? 'Back to editor' : 'Preview'}
               onClick={() => {
-                if (!preview && small && width !== 'phone' && window.innerWidth > 640) resize('phone')
+                if (!preview && small && width !== 'phone' && window.innerWidth > 640)
+                  resize('phone')
                 view(!preview)
                 toggle(false)
               }}
@@ -780,7 +870,7 @@ function Studio({ initial, history, fresh }) {
           }}
           next={() => {
             toggle(false)
-            panel({ id: 'pages' })
+            panel(rootPanel())
             guide(2)
           }}
           make={() => {
@@ -821,18 +911,21 @@ function Studio({ initial, history, fresh }) {
                   Project options
                 </Btn>
               )}
+              {!locked && modeSwitch}
               {tabs && (
                 <div className="tabs">
-                  {Object.keys(label).map((k) => (
+                  {Object.keys(tabLabels).map((k) => (
                     <button key={k} aria-pressed={nav.id === k} onClick={() => show({ id: k })}>
-                      <I n={k} />
-                      {label[k]}
+                      <I n={k === 'updates' ? 'check' : k === 'content' ? 'database' : k} />
+                      {tabLabels[k]}
                     </button>
                   ))}
                 </div>
               )}
               <div ref={side} className="panescroll">
-                {nav.id === 'pages' ? (
+                {nav.id === 'updates' ? (
+                  <Updates key={nav.task} ctx={ctx} />
+                ) : nav.id === 'pages' ? (
                   pageList()
                 ) : nav.id === 'element' ? (
                   <ElementPanel key={nav.sid + nav.eid} ctx={ctx} />
@@ -876,6 +969,14 @@ function Studio({ initial, history, fresh }) {
                           <p className="warn" role="alert">
                             {error}
                           </p>
+                        )}
+                        {error && /event|registration|shift|workshop|calendar/i.test(prompt) && (
+                          <Btn
+                            className="border full"
+                            onClick={() => show({ id: 'updates', task: 'events' })}
+                          >
+                            Edit events directly
+                          </Btn>
                         )}
                         {status.assistant && !teamHost && (
                           <Check value={cloud} set={enable}>
@@ -933,21 +1034,36 @@ function Studio({ initial, history, fresh }) {
                   <Inspector key={nav.id + nav.cid + nav.iid + nav.sid} ctx={ctx} />
                 )}
               </div>
-              {nav.id !== 'builder' && builder(false)}
+              {design && nav.id !== 'builder' && builder(false)}
             </aside>
           </>
         )}
         <div className="stage">
-          {!preview && !locked && (
-            <Tools ctx={ctx} open={() => show(nav)} openBuilder={openBuilder} />
-          )}
+          {!preview &&
+            !locked &&
+            (design ? (
+              <Tools ctx={ctx} open={() => show(nav)} openBuilder={openBuilder} />
+            ) : (
+              <div className="updateBar">
+                <Btn i="check" className="mobile" onClick={() => show({ id: 'updates' })}>
+                  Tasks
+                </Btn>
+                <span>Click text or a photo to edit. Use Design to move things.</span>
+                <Btn className="mobile" i="style" onClick={() => switchMode(true)}>
+                  Design
+                </Btn>
+                <Btn i="builder" className="builderQuick" label="Builder" onClick={openBuilder}>
+                  Builder
+                </Btn>
+              </div>
+            ))}
           <div className="subbar row between">
             <div className="row trail">
               <I n={displayed.path === '/' ? 'home' : 'file'} size={14} />
               {displayed.name}
               <span>{displayed.path}</span>
             </div>
-            {nav.id === 'element' && !preview && !locked && (
+            {design && nav.id === 'element' && !preview && !locked && (
               <button
                 className="linkbtn reflow"
                 title="Restore automatic layout for this section"
@@ -991,7 +1107,7 @@ function Studio({ initial, history, fresh }) {
             className="scrollcanvas"
             ref={pad}
             onClick={(e) => {
-              if (e.target === pad.current && !locked) panel({ id: 'pages' })
+              if (e.target === pad.current && !locked) panel(rootPanel())
             }}
           >
             <div className={'sheet ' + width}>
@@ -1004,7 +1120,7 @@ function Studio({ initial, history, fresh }) {
                 edit={preview || locked ? null : edit}
                 go={locked ? () => {} : go}
               />
-              {!preview && !locked && (
+              {design && !preview && !locked && (
                 <button className="addFoot" onClick={() => show({ id: 'insert' })}>
                   <I n="plus" />
                   Add section
@@ -1241,6 +1357,12 @@ function Studio({ initial, history, fresh }) {
   )
 }
 async function init() {
+  const query = new URLSearchParams(location.search)
+  if (!document.getElementById('initial-site') && (query.has('review') || query.has('live'))) {
+    return createRoot(document.getElementById('root')).render(
+      <SharedPage reviewToken={query.get('review')} liveToken={query.get('live')} />,
+    )
+  }
   let site, history
   try {
     site = schema.parse(await local('project'))

@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Field, Btn, I } from './ui.jsx'
+import { Field, Btn, I, Check } from './ui.jsx'
 import { find, firstText, formats } from './data.js'
 import { newAction, uid } from './model.js'
 import { safeLink } from './release.js'
@@ -129,6 +129,7 @@ function ButtonDetails({ ctx, owner, box }) {
     )
   }
   const pageLink = !custom && site.pages.some((p) => p.path === address)
+  const url = safeLink(address, site)
   return (
     <>
       {shared && <small>This button is shared. Edits here affect only this copy.</small>}
@@ -140,10 +141,10 @@ function ButtonDetails({ ctx, owner, box }) {
       <Field
         label="Link to"
         value={pageLink ? address : ''}
-        options={[['', 'Another address'], ...site.pages.map((p) => [p.path, p.name || p.path])]}
+        options={[['', 'Enter an address'], ...site.pages.map((p) => [p.path, p.name || p.path])]}
         set={(v) => {
           setCustom(!v)
-          if (v) patch('url', v)
+          patch('url', v)
         }}
       />
       {!pageLink && (
@@ -154,8 +155,20 @@ function ButtonDetails({ ctx, owner, box }) {
             set={(v) => patch('url', v)}
             placeholder="https://…"
           />
-          {!safeLink(address, site) && (
-            <small>Enter a full web address or choose a page above.</small>
+          {!url && action?.status !== 'closed' && (
+            <small className="warn">Choose a page above or enter a link before publishing.</small>
+          )}
+          {url && !url.startsWith('/') && action?.status !== 'closed' && (
+            <>
+              <a className="out" href={url} target="_blank" rel="noopener noreferrer">
+                Test destination ↗
+              </a>
+              {!shared && (
+                <Check value={!!action.checked} set={(v) => patch('checked', v)}>
+                  I tested this link.
+                </Check>
+              )}
+            </>
           )}
         </>
       )}
@@ -237,10 +250,14 @@ export function ElementPanel({ ctx }) {
   return (
     <div className="elementPanel">
       <div className="row panehead">
-        <Btn i="back" label="Back to section" onClick={() => select(sid)} />
+        <Btn
+          i="back"
+          label={ctx.design ? 'Back to section' : 'Back to tasks'}
+          onClick={() => (ctx.design ? select(sid) : show({ id: 'updates' }))}
+        />
         <h2>{names[type]}</h2>
-        <Btn i="undo" label="Reset position and style" onClick={() => reset()} />
-        {!card && (
+        {ctx.design && <Btn i="undo" label="Reset position and style" onClick={() => reset()} />}
+        {ctx.design && !card && (
           <>
             <Btn i="copy" label="Duplicate element" onClick={() => duplicate()} />
             <Btn i="trash" label="Remove element" className="danger" onClick={() => remove()} />
@@ -261,6 +278,7 @@ export function ElementPanel({ ctx }) {
           </button>
         </>
       ) : (
+        ctx.design &&
         options.length > 1 && (
           <select
             className="epChooser"
@@ -291,27 +309,31 @@ export function ElementPanel({ ctx }) {
             placeholder="What’s in the image?"
             set={(v) => write(altKey, v)}
           />
-          <Field
-            label="Fit"
-            value={
-              frame.fit ||
-              (['book', 'tools', 'plants', 'park'].includes(target[key]) ? 'contain' : 'cover')
-            }
-            options={[
-              ['contain', 'Show whole image'],
-              ['cover', 'Fill and crop'],
-            ]}
-            set={(fit) => style({ fit })}
-          />
-          <Field
-            label={'Rounded corners · ' + (frame.radius ?? 6) + ' px'}
-            type="range"
-            value={frame.radius ?? 6}
-            min="0"
-            max="100"
-            step="1"
-            set={(v) => style({ radius: Number(v) })}
-          />
+          {ctx.design && (
+            <>
+              <Field
+                label="Fit"
+                value={
+                  frame.fit ||
+                  (['book', 'tools', 'plants', 'park'].includes(target[key]) ? 'contain' : 'cover')
+                }
+                options={[
+                  ['contain', 'Show whole image'],
+                  ['cover', 'Fill and crop'],
+                ]}
+                set={(fit) => style({ fit })}
+              />
+              <Field
+                label={'Rounded corners · ' + (frame.radius ?? 6) + ' px'}
+                type="range"
+                value={frame.radius ?? 6}
+                min="0"
+                max="100"
+                step="1"
+                set={(v) => style({ radius: Number(v) })}
+              />
+            </>
+          )}
         </>
       ) : (
         <>
@@ -326,52 +348,62 @@ export function ElementPanel({ ctx }) {
               set={(v) => write(key, v)}
             />
           )}
-          <TextTools
-            frame={frame}
-            style={style}
-            font={heading ? site.font : 'sans'}
-            align={s.layout === 'center' || s.type === 'banner' ? 'center' : 'left'}
-            color={textColor}
-            button={type === 'button'}
-          />
+          {ctx.design && (
+            <TextTools
+              frame={frame}
+              style={style}
+              font={heading ? site.font : 'sans'}
+              align={s.layout === 'center' || s.type === 'banner' ? 'center' : 'left'}
+              color={textColor}
+              button={type === 'button'}
+            />
+          )}
         </>
       )}
-      <h4>Layers</h4>
-      <div className="row epDepth">
-        <Btn
-          className="border"
-          i="down"
-          label="Send backward"
-          disabled={layer <= 0}
-          onClick={() => style({ layer: Math.max(0, layer - 1) })}
-        >
-          Backward
+      {!ctx.design ? (
+        <Btn className="primary full" onClick={() => ctx.go(page.id, true)}>
+          Done
         </Btn>
-        <Btn
-          className="border"
-          i="up"
-          label="Bring forward"
-          disabled={layer >= 100}
-          onClick={() => style({ layer: Math.min(100, layer + 1) })}
-        >
-          Forward
-        </Btn>
-      </div>
-      {!card && moves.length > 0 && (
-        <Field
-          label="Move to another section"
-          value=""
-          set={(id) => {
-            if (id) moveTo(id)
-          }}
-          options={[
-            ['', 'Choose a section…'],
-            ...moves.map((x) => [
-              x.id,
-              page.sections.indexOf(x) + 1 + '. ' + (short(x.title) || formats[x.type]),
-            ]),
-          ]}
-        />
+      ) : (
+        <>
+          <h4>Layers</h4>
+          <div className="row epDepth">
+            <Btn
+              className="border"
+              i="down"
+              label="Send backward"
+              disabled={layer <= 0}
+              onClick={() => style({ layer: Math.max(0, layer - 1) })}
+            >
+              Backward
+            </Btn>
+            <Btn
+              className="border"
+              i="up"
+              label="Bring forward"
+              disabled={layer >= 100}
+              onClick={() => style({ layer: Math.min(100, layer + 1) })}
+            >
+              Forward
+            </Btn>
+          </div>
+          {!card && moves.length > 0 && (
+            <Field
+              label="Move to another section"
+              value=""
+              set={(id) => {
+                if (id) moveTo(id)
+              }}
+              options={[
+                ['', 'Choose a section…'],
+                ...moves.map((x) => [
+                  x.id,
+                  page.sections.indexOf(x) + 1 + '. ' + (short(x.title) || formats[x.type]),
+                ]),
+              ]}
+            />
+          )}
+        </>
       )}
     </div>
   )

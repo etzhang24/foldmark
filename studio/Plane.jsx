@@ -95,10 +95,10 @@ export function Piece({ s, eid, kind, edit, children, caption }) {
           e.preventDefault()
           edit.pick(s.id, eid)
         },
-        onPointerDown: (e) => startGesture(e, s.id, eid, edit, text),
+        onPointerDown: (e) => edit.design && startGesture(e, s.id, eid, edit, text),
         onDragStart: (e) => e.preventDefault(),
         onKeyDown: (e) => {
-          if (!e.target.isContentEditable) nudge(e, s.id, eid, edit)
+          if (edit.design && !e.target.isContentEditable) nudge(e, s.id, eid, edit)
         },
       }
     : {}
@@ -108,7 +108,7 @@ export function Piece({ s, eid, kind, edit, children, caption }) {
       className={[
         'piece',
         'piece-' + kind,
-        edit ? 'canMove' : '',
+        edit?.design ? 'canMove' : edit ? 'canUpdate' : '',
         sel ? 'chosen' : '',
         isPlaced(f) ? 'fixedD' : '',
         isPlaced(m) ? 'fixedM' : '',
@@ -119,7 +119,7 @@ export function Piece({ s, eid, kind, edit, children, caption }) {
       {...motion}
     >
       {children}
-      {edit && (
+      {edit?.design && (
         <>
           <button
             type="button"

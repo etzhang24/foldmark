@@ -1,0 +1,122 @@
+.modeSwitch {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  margin: 12px 13px 1px;
+  background: #eff1f5;
+  border-radius: 9px;
+}
+.modeSwitch .btn {
+  flex: 1;
+  min-height: 32px;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--dim);
+}
+.modeSwitch .btn[aria-pressed='true'] {
+  background: white;
+  box-shadow: 0 1px 3px #101a3521;
+  color: var(--blue);
+}
+.studio .tabs {
+  justify-content: space-between;
+  gap: 8px;
+}
+.updateMode .canUpdate {
+  cursor: pointer;
+  outline-offset: 3px;
+}
+.updateMode .canUpdate:is(:hover, :focus-within, .chosen) {
+  outline: 1px solid #4068f5;
+}
+.updateMode .canUpdate [contenteditable] {
+  cursor: text;
+}
+.updateBar {
+  background: white;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  padding: 7px 20px;
+  font-size: 13px;
+  color: var(--dim);
+  justify-content: space-between;
+}
+.updateBar .btn {
+  font-size: 13px;
+}
+.updateBar .builderQuick {
+  color: var(--blue);
+  background: var(--soft);
+}
+.updateMode .trail {
+  overflow: hidden;
+  white-space: nowrap;
+  margin-right: 8px;
+}
+.updateMode .trail span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.updateMode .publicSite .band {
+  cursor: default;
+}
+.modal .templateHint {
+  color: #365a4a;
+  background: #edf7f2;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.modal .issue {
+  overflow-wrap: anywhere;
+}
+.modal .issue > div {
+  min-width: 0;
+}
+.welcome .welcomeChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 20px;
+}
+.welcomeChoices button {
+  color: var(--blue);
+  font-weight: 550;
+  font-size: 14px;
+}
+.welcomeChoices button:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+@media (min-width: 1000px) {
+  .studio.updateMode aside {
+    width: 290px;
+  }
+}
+@media (max-width: 760px) {
+  .updateBar {
+    padding: 6px 10px;
+  }
+  .updateBar > span {
+    display: none;
+  }
+  .updateBar .mobile {
+    color: var(--ink);
+  }
+  .updateMode .trail span {
+    display: none;
+  }
+  .updateMode .subbar {
+    gap: 6px;
+  }
+  .studio .tabs button {
+    min-height: 43px;
+  }
+  .studio .tabs {
+    gap: 7px;
+  }
+  .updateMode .panescroll .listrow {
+    min-height: 43px;
+  }
+}

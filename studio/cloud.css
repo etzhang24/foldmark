@@ -1,0 +1,156 @@
+.cloudPanel {
+  margin: 18px 0;
+  background: #f5f7fb;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.cloudPanel .cloudTitle,
+.cloudPanel .reviewLink,
+.reviewHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.cloudPanel .cloudTitle b {
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+.cloudPanel fieldset {
+  padding: 0;
+  margin: 10px 0 0;
+  min-width: 0;
+  border: 0;
+}
+.cloudPanel fieldset > .btn:last-child {
+  margin-bottom: 0;
+}
+.cloudPanel input,
+.feedbackPanel textarea {
+  border: 1px solid #cfd6e2;
+  border-radius: 7px;
+  padding: 9px 10px;
+  width: 100%;
+  font: inherit;
+  background: white;
+}
+.reviewLink {
+  padding: 10px 0;
+}
+.reviewLink a {
+  color: var(--blue);
+  font-weight: 550;
+}
+.cloudPanel .btn.border {
+  background: white;
+}
+.cloudPanel .btn.border:hover {
+  background: #eef2ff;
+}
+.cloudPanel small,
+.reviewBar small {
+  display: block;
+  color: var(--dim);
+  line-height: 1.5;
+}
+.cloudPanel .practiceLabel {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.cloudPanel .currentRelease {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.cloudPanel .confirmCloud {
+  padding: 12px;
+  background: white;
+  border-radius: 7px;
+}
+.cloudPanel .row.end {
+  margin-top: 12px;
+}
+.cloudPanel .confirmCloud b {
+  font-size: 14px;
+}
+.cloudPanel .reviewNotes {
+  max-height: 190px;
+  overflow: auto;
+}
+.reviewNotes > div {
+  background: #fff;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  border-left: 3px solid #c4d1fc;
+  margin: 10px 0;
+  padding: 8px 10px;
+}
+.reviewNotes small {
+  margin-bottom: 4px;
+}
+.reviewBar {
+  position: sticky;
+  top: 0;
+  z-index: 500;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 12px #1d335011;
+}
+.reviewHead {
+  max-width: 1320px;
+  margin: auto;
+  min-height: 52px;
+  padding: 9px 22px;
+}
+.feedbackPanel {
+  position: absolute;
+  right: 14px;
+  top: 100%;
+  background: #fff;
+  width: min(440px, calc(100vw - 28px));
+  padding: 20px;
+  border-radius: 10px;
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+  box-shadow: 0 10px 30px #1d335030;
+  border: 1px solid var(--line);
+}
+.feedbackPanel .row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 12px;
+  gap: 8px;
+}
+.shareStatus {
+  max-width: 480px;
+  margin: 20vh auto;
+  padding: 28px;
+  color: var(--dim);
+  text-align: center;
+}
+.sharedSite {
+  container-type: inline-size;
+}
+@media (max-width: 480px) {
+  .reviewHead {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+  .reviewHead .btn {
+    font-size: 12px;
+  }
+  .feedbackPanel {
+    padding: 14px;
+  }
+  .feedbackPanel .row {
+    gap: 6px;
+  }
+  .feedbackPanel .btn {
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+}

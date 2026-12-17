@@ -1,0 +1,33 @@
+.entry-edit .entry-scope {
+  border-top: 1px solid var(--line);
+  margin-top: 15px;
+  padding-top: 2px;
+}
+.entry-edit .entry-extra {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  font-size: 13px;
+}
+.entry-extra > summary {
+  cursor: pointer;
+  font-weight: 550;
+  line-height: 1.55;
+}
+.entry-edit .callout {
+  margin-top: 11px;
+  background: var(--soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.entry-edit .callout p {
+  margin: 4px 0;
+}
+.entry-edit .callout .btn {
+  margin-bottom: 0;
+}
+.entry-edit .callout b {
+  color: #2447b4;
+}
+.entry-edit .row:not(.panehead) {
+  flex-wrap: wrap;
+}

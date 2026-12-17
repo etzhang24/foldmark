@@ -1,5 +1,10 @@
 import { z } from 'zod'
 import { uid, block, newAction, schema } from './model.js'
+import { localDay } from './data.js'
+import { addPage, inferred, normalizeName as norm } from './templates.js'
+import { safeLink } from './release.js'
+import { getEvent, isEvent, newEventList, setEvent, updateRegistration } from './events.js'
+export { makePage, attachVolunteerSignup } from './templates.js'
 
 // The text interpreter and optional model share one small, reversible vocabulary.
 // Neither has access to the DOM, publishing, credentials or arbitrary JS.
@@ -10,10 +15,12 @@ Use plain text only. Use exact existing names or IDs. Empty optional fields can 
 Target the current page or section unless the user names another one.
 Creating a page makes it current. Inserting a section selects it.
 Allowed operations (brackets here mean an optional property):
-{"op":"page","name":"Volunteer"} (Volunteer uses a prepared template)
+{"op":"page","name":"Volunteer"} (Volunteer, Events, Resources, Staff, Services and Give use prepared templates. Their signup, donation or booking buttons are ready for link. Do not create the same list again.)
 {"op":"field","collection":"Board members","label":"Photo","type":"image"}
 {"op":"search","collection":"Programs"} (add a search box for visitors)
 {"op":"archive","collection":"Events"} (retire past items across all views)
+{"op":"event","mode":"update","name":"Volunteer morning",["collection":"Events"],["originalDate":"YYYY-MM-DD"],["date":"YYYY-MM-DD"],["time":"2 pm"],["place":"Main gate"],["details":"Bring water"],["registration":"closed"],["signup":"Join us"],["url":"https://…"],["announce":true]}
+For one named event use event, never move, edit or schedule. Mode add creates a new event and requires date. Mode update targets an exact existing name; originalDate disambiguates repeated events. Take event names directly from the user because individual records are private. Use context.today for relative dates. Time is a local time with am/pm or a range like "10 am – 2 pm". Registration open or closed applies only to this event. Signup is an existing button label/ID, "existing" for the existing signup, or "last year" for the prior year's form. Never guess which signup to use. Omit signup if given a new HTTPS url. For a new event, announce true adds an expiring homepage banner through the event date, only when requested. Omit all unspecified fields.
 {"op":"collection","name":"Services","fields":[{"label":"Price","type":"text"}]} (Name is added automatically)
 {"op":"show","collection":"Programs"} (add a view of an existing collection)
 {"op":"banner","text":"Registration is open",["start":"YYYY-MM-DD"],["end":"YYYY-MM-DD"],["page":"Home"]}
@@ -76,6 +83,25 @@ export const tools = z
       tool('field', { collection: line.optional(), ...spec }),
       tool('search', { collection: line.optional() }),
       tool('archive', { collection: line.optional() }),
+      tool('event', {
+        mode: z.enum(['add', 'update']),
+        name: line,
+        collection: line.optional(),
+        originalDate: z.iso.date().optional(),
+        date: z.iso.date().optional(),
+        time: line.optional(),
+        place: line.optional(),
+        details: prose.optional(),
+        registration: z.enum(['open', 'closed']).optional(),
+        signup: line.optional(),
+        url: z
+          .string()
+          .trim()
+          .max(2048)
+          .regex(/^https:\/\/[^\s<>]+$/i)
+          .optional(),
+        announce: z.boolean().optional(),
+      }),
       tool('collection', { name: line, fields: z.array(z.strictObject(spec)).max(12).default([]) }),
       tool('show', { collection: line }),
       tool('banner', {
@@ -136,13 +162,6 @@ export const tools = z
 const fail = (message) => {
   throw new Error(message)
 }
-const norm = (value) =>
-  value
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
 const simple = (value) => norm(value).replace(/s\b/g, '')
 function find(rows, name, what, names = (x) => [x.name]) {
   const options = rows.filter(
@@ -161,44 +180,6 @@ function find(rows, name, what, names = (x) => [x.name]) {
   if (hits.length > 1)
     fail('More than one ' + what + ' matches “' + name + '”. Select one on the page first.')
   fail('I couldn’t find ' + what + ' “' + name + '”. Check the name and try again.')
-}
-
-function makePage(name, site) {
-  const slug = norm(name).replace(/ /g, '-')
-  if (!slug || slug.length > 90) fail('Choose a short page name with letters or numbers.')
-  const path = '/' + slug
-  if (
-    site.pages.some(
-      (p) => norm(p.name) === norm(name) || p.path.replace(/\/$/, '').toLowerCase() === path,
-    ) ||
-    site.redirects.some((r) => r.from.replace(/\/$/, '').toLowerCase() === path)
-  )
-    fail('That page name or address is already in use. Try another name.')
-  const page = {
-    id: uid(),
-    path,
-    name,
-    description: '',
-    sections: [block('hero', { title: name })],
-  }
-  if (/^volunteer(s|ing)?$/i.test(name)) {
-    page.description = 'Learn how to volunteer, what to bring and how to sign up.'
-    page.sections = [
-      block('hero', { title: 'Volunteer with us', body: 'Find a shift that fits your schedule.' }),
-      block('text', {
-        title: 'Before you arrive',
-        body: 'Check your meeting point and what to bring before you leave home.',
-        tone: 'tint',
-      }),
-      block('links', {
-        title: 'Sign up for a shift',
-        body: 'Choose a date and tell us how you’d like to help.',
-      }),
-    ]
-    const destination = site.actions.filter((a) => /volunteer/i.test(a.label))
-    if (destination.length === 1) page.sections[2].action = destination[0].id
-  }
-  return page
 }
 
 const fieldOf = ({ label, type }) => ({ id: uid(), label, type })
@@ -316,6 +297,221 @@ function setFrame(section, key, type, op) {
   return true
 }
 
+const eventTitle = ({ name, date, time }) => [name, date, time].filter(Boolean).join(' · ')
+
+// Keep generated dates and expiry in step with their events. Preserve custom edits
+// and copy the changed page and section even if undo still references the originals.
+export function syncEventBanners(previousSite, nextSite) {
+  if (previousSite === nextSite || previousSite.collections === nextSite.collections) return
+  function source(site, banner) {
+    const group = site.collections.find((c) => c.id === banner.collectionId)
+    const item = group?.items.find((entry) => entry.id === banner.eventId)
+    return item && getEvent(group, item)
+  }
+  nextSite.pages = nextSite.pages.map((page) => {
+    if (!page.sections.some((s) => s.eventId)) return page
+    const sections = page.sections.map((s) => {
+      if (s.type !== 'banner' || !s.eventId || !s.collectionId) return s
+      const before = source(previousSite, s)
+      if (!before) return s
+      const after = source(nextSite, s)
+      if (!after) return { ...s, hidden: true }
+      const title = s.title === eventTitle(before) ? eventTitle(after) : s.title
+      const end = s.end === before.date ? after.date : s.end
+      return { ...s, title, end }
+    })
+    return { ...page, sections }
+  })
+}
+
+// Resolve references from the private draft rather than sending event records to a model.
+// An event name must match exactly. In particular, "cleanup" must not match "Beach cleanup".
+function eventLink(site, group, op) {
+  if (op.url) {
+    if (op.signup) fail('Choose one signup button or one new link.')
+    return destination(site, op.url)
+  }
+  let candidates
+  if (op.signup === 'last year') {
+    const prior = group.items.filter((entry) => {
+      const event = getEvent(group, entry)
+      return (
+        norm(event.name) === norm(op.name) &&
+        Number(event.date?.slice(0, 4)) === Number(op.date?.slice(0, 4)) - 1
+      )
+    })
+    candidates = site.actions.filter((a) => prior.some((i) => i.action === a.id))
+  } else if (op.signup === 'existing') {
+    candidates = site.actions.filter(
+      (a) =>
+        a.status === 'open' &&
+        (!a.until || a.until >= localDay()) &&
+        /\b(?:sign up|signup|register|registration|join us|rsvp)\b/.test(norm(a.label)),
+    )
+  } else {
+    candidates = site.actions.filter((a) => a.id === op.signup || norm(a.label) === norm(op.signup))
+  }
+  const url = candidates.length === 1 && safeLink(candidates[0].url, site)
+  if (!url || url.startsWith('http:') || url === '/')
+    fail(
+      'I couldn’t identify a single signup destination. Name a button like “use Join us” or paste the HTTPS link after “use”.',
+    )
+  return url
+}
+
+function proposeEvent(site, op, steps) {
+  const creating = op.mode === 'add'
+  const home = site.pages.find((p) => p.path === '/') || site.pages[0]
+  if (!norm(op.name)) fail('Give the event a name.')
+  if (creating && (!op.date || op.originalDate)) fail('Include one date for the new event.')
+  if (op.date && op.date < localDay())
+    fail('That date has passed. Choose an upcoming date or use the event editor for a past event.')
+  if (!creating && op.announce)
+    fail('For an existing event, add the announcement separately and specify its end date.')
+  const groups = site.collections.filter(
+    (c) =>
+      isEvent(c) &&
+      (!op.collection || op.collection === c.id || norm(c.name) === norm(op.collection)),
+  )
+  let group, item
+  if (creating) {
+    if (groups.length > 1) fail('There are several event lists. Open the one you want in Content.')
+    group = groups[0]
+    if (!group) {
+      if (op.collection || site.collections.some((c) => norm(c.name) === 'events'))
+        fail('Choose a list with an event name and date in Content.')
+      group = newEventList()
+      site.collections.push(group)
+    }
+    item = { id: uid(), action: '', values: {} }
+  } else {
+    const matches = groups.flatMap((c) =>
+      c.items.flatMap((entry) => {
+        const event = getEvent(c, entry)
+        return (entry.id === op.name || norm(event.name) === norm(op.name)) &&
+          (!op.originalDate || op.originalDate === event.date)
+          ? [{ group: c, item: entry }]
+          : []
+      }),
+    )
+    if (!matches.length)
+      fail(
+        'I couldn’t find “' +
+          op.name +
+          '”. Use the full event title or choose the event in Content.',
+      )
+    if (matches.length > 1)
+      fail(
+        'More than one event matches. Include its original date, like “Move ' +
+          op.name +
+          ' on 2027-01-09 to 2027-01-16”.',
+      )
+    ;({ group, item } = matches[0])
+  }
+  const before = creating ? {} : getEvent(group, item)
+  const name = before.name || op.name
+  const date = op.date || before.date
+  if (
+    group.items.some((i) => {
+      if (i === item) return false
+      const event = getEvent(group, i)
+      return norm(event.name) === norm(name) && event.date === date
+    })
+  )
+    fail('There is already an event with that name on that day. Choose it in Content.')
+  const changes = {}
+  if (creating) changes.name = name
+  if (op.date) changes.date = op.date
+  if (op.place) changes.place = op.place
+  if (op.time) changes.time = eventTime(op.time)
+  if (op.details) changes.details = op.details
+  if (!Object.keys(changes).length && !op.registration && !op.url && !op.signup)
+    fail('Specify a new date, time, location, description or signup change.')
+  const link = op.url || op.signup ? eventLink(site, group, { ...op, name, date }) : ''
+  if (link && op.registration === 'closed')
+    fail('Choose a signup link or close registration, one at a time.')
+  setEvent(group, item, changes)
+  if (creating) group.items.push(item)
+  let pages = site.pages.filter((p) => p.sections.some((s) => s.collection === group.id))
+  if (!pages.length && creating && !group.items.some((i) => i !== item)) {
+    home.sections.push(
+      block('collection', { title: group.name, collection: group.id, layout: 'list' }),
+    )
+    steps.push('Add the ' + group.name + ' list to ' + home.name + '.')
+    pages = [home]
+  }
+  if (!pages.length) fail('Add the events list to a page before updating the event.')
+  const summary = [date, changes.time || before.time, changes.place || before.place]
+    .filter(Boolean)
+    .join(' · ')
+  steps.push(
+    (creating ? 'Add' : 'Update') +
+      ' “' +
+      name +
+      '” on ' +
+      pages.map((p) => p.name).join(', ') +
+      (summary ? ' — ' + summary : '') +
+      '.',
+  )
+  if (op.details) steps.push('Set event details to “' + op.details + '”.')
+  if (
+    !creating &&
+    (changes.date || changes.time) &&
+    site.pages.some((p) =>
+      p.sections.some(
+        (s) =>
+          s.collectionId === group.id &&
+          s.eventId === item.id &&
+          (s.title === eventTitle(before) || s.end === before.date),
+      ),
+    )
+  )
+    steps.push('Update the event announcement on the site, keeping any custom copy.')
+  if (link) {
+    // Reuse only the destination. A later closure or waitlist must not affect the source.
+    const action = newAction('Sign up', link)
+    site.actions.push(action)
+    item.action = action.id
+    steps.push('Use ' + link + ' for this event only. Test the destination before sharing.')
+  } else if (op.registration) {
+    const action = site.actions.find((a) => a.id === item.action)
+    const close = op.registration === 'closed'
+    if (!action) fail('This event has no signup button. Connect a signup link in Content first.')
+    if (!close && (!safeLink(action.url, site) || (action.until && action.until < localDay())))
+      fail('Check the signup link and closing date in Content before reopening this event.')
+    updateRegistration(site, item, { status: op.registration })
+    steps.push(
+      (close ? 'Close' : 'Open') +
+        ' registration for “' +
+        name +
+        '” only. Other buttons stay unchanged.',
+    )
+  }
+  if (op.announce) {
+    const title = eventTitle(getEvent(group, item))
+    const banner = block('banner', {
+      title,
+      end: date,
+      tone: 'accent',
+      layout: 'center',
+      eventId: item.id,
+      collectionId: group.id,
+    })
+    home.sections.unshift(banner)
+    steps.push(
+      'Show “' +
+        title +
+        '” at the top of ' +
+        home.name +
+        ' through ' +
+        date +
+        '. Hide it the next day.',
+    )
+    return { page: home, section: banner }
+  }
+  return { page: pages[0], section: pages[0].sections.find((s) => s.collection === group.id) }
+}
+
 // All operations run on a parsed copy. Any failure discards the entire proposal.
 export function execute(site, pageId, sectionId, ops, selectedElement = '') {
   const parsed = tools.safeParse(ops)
@@ -325,6 +521,7 @@ export function execute(site, pageId, sectionId, ops, selectedElement = '') {
     )
   const draft = schema.parse(site)
   const steps = []
+  const pendingDestinations = new Set()
   let page = draft.pages.find((p) => p.id === pageId) || draft.pages[0]
   let current = page.sections.find((s) => s.id === sectionId)
   let elementId = selectedElement
@@ -354,6 +551,19 @@ export function execute(site, pageId, sectionId, ops, selectedElement = '') {
   for (const op of parsed.data) {
     if (op.page) selectPage(find(draft.pages, op.page, 'page'))
     switch (op.op) {
+      case 'event': {
+        let task = op
+        if (op.mode === 'update' && /^(?:this|that|selected|the selected) event$/i.test(op.name)) {
+          const card = current === selectedIn && cardField(draft, current, elementId)
+          if (!card || !isEvent(card.collection))
+            fail('Select a field on the event card or include the full event name.')
+          task = { ...op, collection: card.collection.id, name: card.item.id }
+        }
+        const result = proposeEvent(draft, task, steps)
+        selectPage(result.page)
+        current = result.section
+        break
+      }
       case 'box': {
         if (op.section) current = matchSection(op.section)
         if (!current) current = page.sections[0]
@@ -387,7 +597,10 @@ export function execute(site, pageId, sectionId, ops, selectedElement = '') {
           if (type === 'button') changeLabel(draft, box || current, op.text)
           else if (card) card.item.values[card.field.id] = op.text
           else if (box) box.text = op.text
-          else current[key] = op.text
+          else {
+            current[key] = op.text
+            if (key === 'title' && current.frames?.title?.hidden) delete current.frames.title.hidden
+          }
         }
         const styled = setFrame(current, key, type, op)
         if (!op.text && !styled)
@@ -485,17 +698,25 @@ export function execute(site, pageId, sectionId, ops, selectedElement = '') {
         break
       }
       case 'page': {
-        selectPage(makePage(op.name, draft))
-        draft.pages.push(page)
-        current = page.sections.at(-1)
+        const kind = inferred(op.name)
+        const previousActions = draft.actions.length
+        selectPage(addPage(draft, op.name, kind))
+        for (const action of draft.actions.slice(previousActions))
+          if (!action.url) pendingDestinations.add(action.id)
+        current =
+          page.sections.find((s) => pendingDestinations.has(s.action)) || page.sections.at(-1)
         steps.push('Add ' + page.name + ' to the site at ' + page.path + '.')
-        if (page.sections.length > 1)
-          steps.push(
-            'Include arrival guidance and a sign-up section. ' +
-              (page.sections[2].action
-                ? 'Reuse the volunteer link.'
-                : 'Check the sign-up link before sharing.'),
-          )
+        const detail = {
+          volunteer: 'Include arrival guidance and a shift signup section.',
+          team: 'Include an editable staff directory with roles, biographies and photos.',
+          services: 'Include a services list, prices and a booking section.',
+          resources: 'Include a searchable directory with English and Spanish descriptions.',
+          events: 'Show the event calendar and archive past events if enabled.',
+          give: 'Include a donation section and space to explain how gifts help.',
+        }[kind]
+        if (detail) steps.push(detail)
+        if (kind === 'volunteer' && !pendingDestinations.has(current.action))
+          steps.push('Reuse the volunteer signup link.')
         break
       }
       case 'collection':
@@ -620,6 +841,16 @@ export function execute(site, pageId, sectionId, ops, selectedElement = '') {
       case 'reuse':
       case 'link': {
         current = matchSection(op.section)
+        if (pendingDestinations.delete(current.action)) {
+          const id = current.action
+          current.action = ''
+          if (
+            !draft.pages.some((p) =>
+              p.sections.some((s) => s.action === id || s.boxes?.some((b) => b.action === id)),
+            )
+          )
+            draft.actions = draft.actions.filter((a) => a.id !== id)
+        }
         if (current.action)
           fail('That section already has a button. Edit its link directly or add a new section.')
         if (op.op === 'reuse') {
@@ -648,6 +879,10 @@ export function execute(site, pageId, sectionId, ops, selectedElement = '') {
       }
     }
   }
+  for (const action of draft.actions)
+    if (pendingDestinations.has(action.id))
+      steps.push('Connect “' + action.label + '” to a destination before sharing.')
+  syncEventBanners(site, draft)
   return {
     site: draft,
     steps,
@@ -834,6 +1069,195 @@ function visualCommand(input, selectedType) {
     if (frame) return edit(m[1], { frame })
   }
 }
+const months = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
+const weekdays = 'sunday monday tuesday wednesday thursday friday saturday'.split(' ')
+const dateMention =
+  /\b(?:\d{4}-\d\d-\d\d|today|tomorrow|(?:(?:next|this) )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.? \d{1,2}(?:st|nd|rd|th)?(?:,? \d{4})?)\b/i
+
+function calendarDate(mention) {
+  const value = mention.toLowerCase()
+  if (/^\d{4}-/.test(value)) return value
+  const date = new Date()
+  const day = weekdays.indexOf(value.split(' ').at(-1))
+  if (day >= 0) {
+    // Next Saturday means the next occurrence strictly after today.
+    const offset = (day - date.getDay() + 7) % 7
+    date.setDate(date.getDate() + (offset || (value.startsWith('next ') ? 7 : 0)))
+  } else if (value === 'tomorrow') {
+    date.setDate(date.getDate() + 1)
+  } else if (value !== 'today') {
+    const [d, year] = value.match(/\d+/g)
+    const m = months.indexOf(value.slice(0, 3)) + 1
+    const suffix = '-' + String(m).padStart(2, '0') + '-' + d.padStart(2, '0')
+    let y = year || date.getFullYear()
+    if (!year && y + suffix < localDay(date)) y++
+    return y + suffix // Tool validation rejects impossible dates.
+  }
+  return localDay(date)
+}
+
+const clock = String.raw`(?:\d{1,2}(?::[0-5]\d)?(?:\s*[ap]\.?m\.?)?|noon|midnight)`
+const period = new RegExp(
+  '^(' + clock + ')(?: *(?:to|until|through|[–—-]) *(' + clock + '))?(?=$|[ .,])',
+  'i',
+)
+function eventTime(input) {
+  const match = input.match(period)
+  const invalid = () =>
+    fail('Include the event time with am or pm, like “2 pm” or “10 am to 2 pm”.')
+  if (!match || match[0].length !== input.length) invalid()
+  const parse = (raw) => {
+    const time = raw.toLowerCase().replace(/[. ]/g, '')
+    if (time === 'noon' || time === 'midnight') return time === 'noon' ? 720 : 0
+    const [, h, min = '0', suffix] = time.match(/^(\d+)(?::(\d+))?([ap]m)?$/)
+    if (suffix && (+h < 1 || +h > 12)) invalid()
+    if (!suffix && (!time.includes(':') || +h > 23)) invalid()
+    return (suffix ? (+h % 12) + (suffix === 'pm' ? 12 : 0) : +h) * 60 + +min
+  }
+  const formatTime = (m) =>
+    (Math.floor(m / 60) % 12 || 12) +
+    (m % 60 ? ':' + String(m % 60).padStart(2, '0') : '') +
+    (m >= 720 ? ' pm' : ' am')
+  let [, start, end] = match
+  // For an unqualified daytime span like "10 to 2", show the inference in the proposal.
+  if (
+    end &&
+    /^\d+$/.test(start) &&
+    /^\d+$/.test(end) &&
+    +start >= 8 &&
+    +start <= 11 &&
+    (+end === 12 || (+end >= 1 && +end <= 6))
+  ) {
+    start += ' am'
+    end += ' pm'
+  }
+  const from = parse(start)
+  if (!end) return formatTime(from)
+  const to = parse(end)
+  if (to <= from) fail('Use a time range that ends later the same day.')
+  return formatTime(from) + ' – ' + formatTime(to)
+}
+
+function eventCommand(input) {
+  const op = { op: 'event', mode: 'update' }
+  const close = input.match(
+    /^(close|open|reopen) (?:the )?(?:registration|sign[ -]?ups?) for (.+?)(?: only)?$/i,
+  )
+  if (close) {
+    const original = close[2].match(/^(.+) on (\d{4}-\d\d-\d\d)$/)
+    op.name = literal(original?.[1] || close[2])
+    if (original) op.originalDate = original[2]
+    op.registration = /^close$/i.test(close[1]) ? 'closed' : 'open'
+    return op
+  }
+  const moving = input.match(
+    /^(?:move|reschedule|postpone|change the (?:date|time) of) (.+?) (?:to|for) (.+)$/i,
+  )
+  let rest
+  if (moving) {
+    const date = moving[2].match(dateMention)
+    if (date?.index !== 0 && !period.test(moving[2])) {
+      if (/^reschedule|^postpone|\bregistration\b/i.test(input))
+        fail(
+          'Include the full event name and new date, like “Move Volunteer morning to January 9 at 2 pm”.',
+        )
+      return
+    }
+    const original = moving[1].match(/^(.+) on (\d{4}-\d\d-\d\d)$/)
+    op.name = literal(original?.[1] || moving[1])
+    if (original) op.originalDate = original[2]
+    if (date?.index === 0) op.date = calendarDate(date[0])
+    rest = moving[2].slice(op.date ? date[0].length : 0).trim()
+  } else {
+    const adding = input.match(
+      /^(?:(?:we['’]re|we are|we will be) (?:hosting|holding|planning)|host|schedule|add|create|plan) (.+)$/i,
+    )
+    if (!adding) return
+    // A date in a button URL, an announcement or a page name isn't an event.
+    const leading = adding[1].split(/\s(?:re)?use /i, 1)[0]
+    if (/\b(?:page|section|field|collection|list)$/i.test(leading)) return
+    const explicit = /^(?:an? |new )*event\b/i.test(leading)
+    if (
+      !explicit &&
+      /^(?:add|create|schedule) /i.test(input) &&
+      /\b(?:banners?|notices?|announcements?|fields?|buttons?|sections?|blocks?|pages?|links?|text ?box(?:es)?|photos?|images?|headshots?|lists?|collections?|https?)\b/i.test(
+        leading,
+      )
+    )
+      return
+    const date = [...leading.matchAll(new RegExp(dateMention, 'gi'))].at(-1)
+    if (!date?.index) {
+      if (explicit || /^we/i.test(input))
+        fail(
+          'Include an event name and date, like “Add a community cleanup next Saturday at 10 am”.',
+        )
+      return
+    }
+    const name = adding[1].slice(0, date.index).trim()
+    if (/^(?:from|until|through)$| (?:from|until|through)$/i.test(name)) return
+    if (/\b(?:on|for|to) \d{4}-\d\d-\d\d\b/i.test(name)) fail('Add one event date at a time.')
+    op.mode = 'add'
+    op.date = calendarDate(date[0])
+    op.name = title(
+      name
+        .replace(/ (?:on|for)$/i, '')
+        .replace(/^(?:an? )?(?:new )?event (?:called |named )?/i, ''),
+    )
+    if (!op.name || /^(?:event|a|an)$/i.test(op.name))
+      fail('Give the event a name before the date.')
+    rest = adding[1].slice(date.index + date[0].length).trim()
+  }
+  const strip = (s) => s.replace(/^[., ]*(?:and )?/i, '').trim()
+  rest = strip(rest)
+  const time = rest.replace(/^(?:from|at) /i, '').match(period)
+  if (time) {
+    op.time = time[0].trim()
+    rest = strip(time.input.slice(time[0].length))
+  }
+  if (/^at /i.test(rest)) {
+    const place = rest.match(/^at (.+?)(?=[.,]| and |$)/i)
+    if (place && !/^\d/.test(place[1])) {
+      op.place = literal(place[1])
+      rest = strip(rest.slice(place[0].length))
+    }
+  }
+  rest = strip(
+    rest.replace(/^add (?:it|this|the event) to (?:our |the )?(?:website|calendar|site)\b/i, ''),
+  )
+  if (
+    /(?:^|[ ,])(?:remove|hide|take down) (?:the )?(?:announcement|banner) (?:afterwards?|after (?:the event|it ends))$/i.test(
+      rest,
+    ) ||
+    /^(?:announce (?:it|this)|add (?:an announcement|a banner))$/i.test(rest)
+  ) {
+    op.announce = true
+    rest = rest
+      .replace(
+        /(?:[, ]*(?:and )?)?(?:(?:remove|hide|take down) (?:the )?(?:announcement|banner) (?:afterwards?|after (?:the event|it ends))|announce (?:it|this)|add (?:an announcement|a banner))$/i,
+        '',
+      )
+      .trim()
+  }
+  const status = rest.match(
+    /^(close|reopen|open) (?:the )?(?:registration|sign[ -]?ups?)(?: for (?:this event|that event|it))?(?: only)?$/i,
+  )
+  const signup = rest.match(/^(?:use|reuse) (?:the )?(.+)$/i)
+  if (status) op.registration = /^close$/i.test(status[1]) ? 'closed' : 'open'
+  else if (signup) {
+    const name = literal(signup[1].replace(/ button$/i, ''))
+    if (/^https:\/\//i.test(name)) op.url = name
+    else if (/^last year['’]s (?:sign[ -]?up|registration)(?: (?:form|link))?$/i.test(name))
+      op.signup = 'last year'
+    else if (/^\[?existing (?:sign[ -]?up|registration)(?: (?:form|link))?\]?$/i.test(name))
+      op.signup = 'existing'
+    else op.signup = name
+  } else if (rest)
+    fail(
+      'I couldn’t read the remaining event instructions. Use a date, time with am or pm, then “use” and the signup link or button name.',
+    )
+  return op
+}
+
 function parseCommand(command, selectedType) {
   const input = command
     .trim()
@@ -842,6 +1266,8 @@ function parseCommand(command, selectedType) {
   const visual = visualCommand(input, selectedType)
   if (visual) return visual
   const s = input.replace(/[.?]$/, '')
+  const event = eventCommand(s)
+  if (event) return event
   let m
   if (
     (m = s.match(/^make (.+?) searchable$/i)) ||

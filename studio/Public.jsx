@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { find, inactive, expired, firstText, archived, localDay } from './data.js'
 import { safeLink, safeImage } from './release.js'
+import { orderedItems } from './events.js'
 import park from './park.svg'
 import book from './book.svg'
 import plants from './plants.svg'
@@ -89,7 +90,7 @@ function InlineText({ tag: Tag, value, set, placeholder, optional }) {
   )
 }
 
-export function Site({ site, page, day, edit, go, release = false, proposal = false }) {
+export function Site({ site, page, day, edit, go, route, release = false, proposal = false }) {
   function words(tag, value, set, placeholder = 'Type here', key = '', optional = false) {
     if (!edit) return value ? React.createElement(tag, { key }, value) : null
     return (
@@ -111,7 +112,7 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
     if (go && url.startsWith('/')) {
       e.preventDefault()
       const dest = site.pages.find(
-        (p) => p.path.replace(/\/$/, '') === url.split('#')[0].replace(/\/$/, ''),
+        (p) => p.path.replace(/\/$/, '') === url.split(/[?#]/)[0].replace(/\/$/, ''),
       )
       if (dest) go(dest.id)
     }
@@ -121,7 +122,7 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
     return link ? (
       <a
         className={cls}
-        href={link}
+        href={route && link.startsWith('/') ? route(link) : link}
         onClick={(e) => open(e, link)}
         target={link.startsWith('http') ? '_blank' : undefined}
         rel="noopener noreferrer"
@@ -129,10 +130,10 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
         {label}
       </a>
     ) : (
-      <span>{label}</span>
+      <span className={edit || proposal ? cls : undefined}>{label}</span>
     )
   }
-  function action(id, cls = 'sitebtn', framed = false) {
+  function action(id, cls = 'sitebtn', framed = false, editRecord = null) {
     const a = find(site.actions, id)
     if (!a) return null
     const closed = a.status === 'closed' || expired(a.until, day)
@@ -144,7 +145,8 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
             ? (e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                edit.action(id)
+                if (editRecord) editRecord()
+                else edit.action(id)
               }
             : undefined
         }
@@ -196,7 +198,7 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
           </div>
         )}
         <div className={'entries ' + s.layout}>
-          {c.items.map((item) => {
+          {orderedItems(c, day).map((item) => {
             const when = c.archive ? item.values[c.fields.find((f) => f.type === 'date')?.id] : ''
             const hide = archived(c, item, day)
             if (hide && !release) return null
@@ -287,7 +289,7 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
                       })}
                   </div>
                 </Plane>
-                {action(item.action, 'smallbtn')}
+                {action(item.action, 'smallbtn', false, () => edit.item(s.id, c.id, item.id, true))}
               </article>
             )
           })}
@@ -336,7 +338,7 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
             .filter((p) => find(site.actions, site.navAction)?.url !== p.path)
             .map((p) => (
               <a
-                href={safeLink(p.path, site) || undefined}
+                href={route ? route(p.path) : safeLink(p.path, site) || undefined}
                 key={p.id}
                 onClick={(e) => {
                   e.stopPropagation()
@@ -421,7 +423,7 @@ export function Site({ site, page, day, edit, go, release = false, proposal = fa
                   : undefined
               }
             >
-              {edit && (
+              {edit?.design && (
                 <button
                   className="corner"
                   draggable

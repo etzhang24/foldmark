@@ -2,7 +2,7 @@ import React from 'react'
 import { Logo, Btn, I } from './ui.jsx'
 import garden from './park.svg'
 
-export function Welcome({ start, skip, bring, project }) {
+export function Welcome({ start, skip, bring, project, create }) {
   return (
     <div className="welcome">
       <div className="welcomeBody">
@@ -18,27 +18,37 @@ export function Welcome({ start, skip, bring, project }) {
         <main>
           <section>
             <div className="caption">
-              <i /> Interactive demo
+              <i /> Website editor
             </div>
             <h1>
-              Make a website
+              A custom website
               <br />
-              your team can edit.
+              your team can run.
             </h1>
             <p>
-              Try Eastbank Garden, a fictional nonprofit. Drag a headline, resize a photo and add
-              search to help neighbors find a program.
+              Update an event, change a photo or post an announcement right on your site. Switch to
+              Design when you want to rearrange the page.
             </p>
             <div className="startRow">
-              <Btn className="primary" onClick={project ? skip : start}>
-                {project ? 'Resume editing' : 'Start guided tour'} <I n="arrow" size={18} />
+              <Btn className="primary" onClick={skip}>
+                {project ? 'Resume editing' : 'Open editor'} <I n="arrow" size={18} />
               </Btn>
-              <Btn className="border" onClick={project ? start : skip}>
-                {project ? 'Start guided tour' : 'Open editor'}
+              <Btn className="border" onClick={bring}>
+                Open or import a site
               </Btn>
             </div>
             <div className="welcomeNote">
-              {project ? <>Current draft · <b>{project}</b></> : 'No sign-in. Your edits stay in this browser. Nothing goes live.'}
+              {project ? (
+                <>
+                  Current draft · <b>{project}</b>
+                </>
+              ) : (
+                'Try Eastbank Garden, a fictional nonprofit. No sign-in required.'
+              )}
+            </div>
+            <div className="welcomeChoices">
+              <button onClick={start}>Start guided tour</button>
+              <button onClick={create}>Create a new site</button>
             </div>
           </section>
           <figure aria-hidden="true">
@@ -49,9 +59,9 @@ export function Welcome({ start, skip, bring, project }) {
           </figure>
         </main>
         <footer>
-          <span>Already have a site or a saved project?</span>
-          <button onClick={bring}>
-            Open or import a site <I n="arrow" />
+          <span>Drafts save in this browser. You choose when to share.</span>
+          <button onClick={skip}>
+            {project ? 'Continue editing' : 'Explore the sample'} <I n="arrow" />
           </button>
         </footer>
       </div>

@@ -1,0 +1,61 @@
+.migration {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  margin: 14px 0;
+}
+.migration .migration-tasks {
+  padding: 12px 14px;
+  background: #fff6e6;
+  color: #704912;
+  border-radius: 8px;
+}
+.migration-tasks ul {
+  padding-left: 18px;
+  margin: 6px 0;
+}
+.migration-tasks li {
+  margin: 4px 0;
+}
+.migration .migration-tasks p,
+.migration .migration-pair p {
+  margin: 6px 0 0;
+  color: inherit;
+}
+.migration .migration-pair {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  margin: 10px 0;
+}
+.migration-pair > div,
+.migration-fix {
+  background: #f6f7fa;
+  padding: 12px;
+  border-radius: 8px;
+}
+.migration-pair strong,
+.migration-test span {
+  display: block;
+  margin-top: 5px;
+}
+.migration-pair small,
+.migration-test span {
+  color: #535c70;
+  font-size: 12px;
+}
+.migration-entry {
+  border-top: 1px solid var(--line);
+  margin-top: 9px;
+  padding-top: 9px;
+}
+.migration-fix {
+  margin-top: 8px;
+}
+.migration-fix .row {
+  flex-wrap: wrap;
+}
+.migration-test {
+  color: var(--blue);
+  display: block;
+  margin-bottom: 10px;
+}
