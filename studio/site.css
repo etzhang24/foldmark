@@ -433,3 +433,17 @@
 .publicSite .nomatches {
   margin-top: 1em;
 }
+
+.publicSite .skipContent {position:absolute;left:8px;top:8px;z-index:100;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+.publicSite .skipContent:focus {clip-path:none;width:auto;height:auto;background:white;color:#15314c;padding:10px 18px}
+.publicSite .linkGroup .plane:not(.placed,.mobilePlaced) > .piece-button {
+  display:inline-block;
+  vertical-align:top;
+  margin: 12px 12px 0 0;
+}
+.publicSite .linkGroup .plane:not(.placed,.mobilePlaced) > .piece-button .sitebtn {
+  background:transparent;
+  box-shadow:inset 0 0 0 1px currentColor;
+  color:inherit;
+  font-size:clamp(14px,1.35cqw,19px);
+}

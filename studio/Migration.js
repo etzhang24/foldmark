@@ -163,3 +163,15 @@ export function linkCalendars(site) {
   }
   return out
 }
+
+// A shared action has exactly one URL and one confirmation. Show that task once
+// while retaining the per-page inventory so removing a placement reopens it.
+export function reviewTasks(issues) {
+  const seen = new Set()
+  return issues.filter((issue)=>{
+    if (!issue.migrationId || !issue.actionId) return true
+    if (seen.has(issue.actionId)) return false
+    seen.add(issue.actionId)
+    return true
+  })
+}

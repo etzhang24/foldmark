@@ -231,8 +231,15 @@ function inventory(site, doc, page) {
     finish(sections) {
       const critical = new Set()
       for (const el of anchors) {
-        const id = kept.get(el)
         const label = linkLabel(el)
+        // Every published page has its own keyboard-accessible skip link.
+        // The original is often outside both the main content and navigation.
+        if (/^skip (?:directly )?to (?:the )?(?:main )?content$/i.test(label) &&
+            el.getAttribute('href')?.startsWith('#') && main.matches?.('main,[role=main]')) {
+          summary.keptLinks++
+          continue
+        }
+        const id = kept.get(el)
         if (!id) {
           add(el, 'Link', label || locations.get(el) || 'Missing link')
           continue
@@ -364,6 +371,11 @@ function cardData(el, kit) {
 }
 function cards(site, els, kit, heading, body) {
   const rows = els.map((el) => cardData(el, kit))
+  if (/^(blog|news|latest news|stories|articles)$/i.test(body?.trim()) &&
+      els.every(el => el.matches('a[href],article'))) {
+    heading = body.trim()
+    body = ''
+  }
   const kind = [
     heading,
     els[0].className,

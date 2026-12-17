@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Field, Btn, Check, Picture } from './ui.jsx'
 import { safeLink } from './release.js'
-import { migrationIssues, calendarMatch, linkCalendars } from './Migration.js'
+import { reviewTasks, migrationIssues, calendarMatch, linkCalendars } from './Migration.js'
 import { resolveImport } from './import.js'
 import styles from './Migration.css'
 
@@ -47,7 +47,7 @@ export function ImportReport({ site, setSite }) {
   const [original, keep] = useState(null)
   if (!site.migration) return null
   const match = setSite && calendarMatch(site)
-  const issues = migrationIssues(site)
+  const issues = reviewTasks(migrationIssues(site))
   const sum = (key) => site.migration.pages.reduce((n, s) => n + s[key], 0)
   return (
     <section className="migration">
@@ -364,16 +364,19 @@ export function MigrationReview({ site, change, preview = false }) {
   const [limit, show] = useState(6)
   const [selected, select] = useState('')
   if (!site.migration) return null
-  const issues = migrationIssues(site)
+  const allIssues = migrationIssues(site)
+  const issues = reviewTasks(allIssues)
   const checks = new Map(site.migration.checks.map((item) => [item.id, item]))
   const pages = new Map(site.pages.map((page) => [page.id, page]))
   const actions = new Map(site.actions.map((action) => [action.id, action]))
-  const pending = issues.map((issue) => {
+  const allRows = allIssues.map((issue) => {
     const item = checks.get(issue.migrationId)
     const page = pages.get(item.pageId)
     const section = page.sections.find((s) => s.id === item.sectionId)
     return { issue, item, page, section, action: actions.get(issue.actionId) }
   })
+  const remaining = new Set(issues.map(issue=>issue.migrationId))
+  const pending = allRows.filter(row=>remaining.has(row.issue.migrationId))
   const photos = pending.filter(({ item }) => item.kind === 'Photo' && !item.actionId)
   const omitted = site.migration.checks.filter(
     (item) => item.kind === 'Photo' && item.omitted && pages.has(item.pageId),
@@ -415,7 +418,9 @@ export function MigrationReview({ site, change, preview = false }) {
         return (
           <div className="migration-entry" key={item.id}>
             <div className="row between">
-              <span>{issue.message}</span>
+              <span>{issue.message}
+                {action && <small className="migration-location">{action.url}</small>}
+              </span>
               <Btn
                 className="border"
                 aria-expanded={open}
@@ -431,7 +436,7 @@ export function MigrationReview({ site, change, preview = false }) {
                 item={item}
                 issue={issue}
                 change={change}
-                pending={pending}
+                pending={allRows}
               />
             )}
           </div>

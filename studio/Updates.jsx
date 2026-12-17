@@ -5,6 +5,7 @@ import { find, uses } from './data.js'
 import { isEvent, newEventList } from './events.js'
 import { photo } from './Public.jsx'
 import { audit } from './release.js'
+import { reviewTasks } from './Migration.js'
 import { applyHours, hoursLocations, pagePhotos, upcoming } from './updateTasks.js'
 export { default as updatesCss } from './updates.css'
 
@@ -357,7 +358,7 @@ function Dashboard({ ctx }) {
   )
   const checks = useMemo(
     () =>
-      audit(site, day).sort((a, b) => Number(b.level === 'error') - Number(a.level === 'error')),
+      reviewTasks(audit(site,day).filter(issue=>issue.level==='error')),
     [site, day],
   )
   const dates = useMemo(() => upcoming(site, day), [site, day])
@@ -390,8 +391,8 @@ function Dashboard({ ctx }) {
       <div className={'updateChecks ' + (checks.length ? 'attention' : '')}>
         <button type="button" className="updateTitle" onClick={() => dialog('review')}>
           <I n={checks.length ? 'warning' : 'check'} />
-          <span>{checks.length ? checks.length + ' to check' : 'No open checks'}</span>
-          <small>Review all</small>
+          <span>{checks.length ? checks.length + ' before export' : 'No export blockers'}</span>
+          <small>Review &amp; export</small>
         </button>
         {checks.slice(0, 2).map((x, i) => (
           <button key={i} className="updateEntry" onClick={() => ctx.fix(x)}>

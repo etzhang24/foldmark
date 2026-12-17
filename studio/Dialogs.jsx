@@ -4,6 +4,7 @@ import { saveFile, pathName } from './data.js'
 import { live, audit, bundle, verifyFiles, releaseId } from './release.js'
 import { htmlForPage } from './Public.jsx'
 import { importFiles, importSource, importUrl, importPages } from './import.js'
+import { reviewTasks } from './Migration.js'
 import { ImportReport, MigrationReview } from './Migration.jsx'
 import { CloudPanel } from './Cloud.jsx'
 import { layouts, inferred, addPage, starter } from './templates.js'
@@ -76,6 +77,9 @@ export function Imports({ close, replace, api, status }) {
             <b>Bring over more pages?</b>
             <p>Only the page you entered is in this draft. Choose up to seven more from its menu.
               Other links will still open the original website.</p>
+            {choices.length<=7 && <Check value={selected.length===choices.length} set={yes=>select(yes?choices.map(x=>x.url):[])}>
+              Include all {choices.length} available {choices.length===1?'page':'pages'}
+            </Check>}
             <div className="pageChoices">
               {choices.map(({url,name})=>(
                 <Check key={url} value={selected.includes(url)}
@@ -92,6 +96,7 @@ export function Imports({ close, replace, api, status }) {
           </section>}
           {missed.length>0 && <p role="alert" className="warn">Couldn’t read {missed.join(', ')}. Their links still point to the original.</p>}
           {site.pages.length>1 && <p>{site.pages.map(p=>p.name).join(' · ')}</p>}
+          {site.migration && <small>Open the project to edit text and pictures. You can save an editable copy at any time.</small>}
           <ImportReport site={site} setSite={choices.length ? undefined : choose} />
           {site.notes.slice(0, 4).map((x, i) => (
             <p className="hint" key={i}>
@@ -275,7 +280,7 @@ export function Review({ ctx, close }) {
     [error, report] = useState(''),
     [editorCopy, setEditorCopy] = useState(null),
     [siteCopy, setSiteCopy] = useState(null)
-  const issues = audit(site),
+  const issues = reviewTasks(audit(site)),
     errors = issues.filter((x) => x.level === 'error').length
   function downloadEditor() {
     report('')
@@ -328,7 +333,7 @@ export function Review({ ctx, close }) {
         {demo && !issues.length && (
           <p>Local checks passed. Test signups and donations with the provider before sharing.</p>
         )}
-        {errors > 0 && <p>Fix {count(errors, 'issue')} before sharing or exporting.</p>}
+        {errors > 0 && <p>Fix {count(errors, 'issue')} before sharing or exporting a public ZIP.</p>}
       </div>
       {!demo && issues.length === 0 && (
         <p>Local checks passed. Test outside services before switching your domain.</p>

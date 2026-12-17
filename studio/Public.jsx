@@ -312,8 +312,9 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
         '--head': site.font === 'serif' ? 'Leaf,Georgia,serif' : 'Fold,Arial,sans-serif',
       }}
     >
+      {!edit && <a href="#foldmark-content" className="skipContent">Skip to content</a>}
       <header
-        className="sitehead"
+        className="sitehead" 
         onClick={
           edit
             ? (e) => {
@@ -360,7 +361,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
           {action(site.navAction)}
         </nav>
       </header>
-      <main>
+      <main id="foldmark-content" tabIndex={-1}>
         {page.sections.map((s, i) => {
           const off = inactive(s, day)
           if (s.hidden || (!release && off)) return null
@@ -393,6 +394,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
               hidden={off}
               className={[
                 'band',
+                s.boxes?.length && s.boxes.every(b=>b.type==='button') && !pic ? 'linkGroup' : '',
                 s.type,
                 s.tone,
                 s.layout,
