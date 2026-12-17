@@ -1,11 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { strFromU8, unzipSync } from 'fflate'
-import { blank, block, newAction, uid } from '../studio/model.js'
+import { blank, block, newAction, schema, uid } from '../studio/model.js'
+import { translationStamp } from '../studio/events.js'
 import {
   audit,
   bundle,
   live,
+  publicSnapshot,
   releaseId,
   safeImage,
   safeLink,
@@ -147,6 +149,7 @@ test('manual checks are separate from validation and respect closing dates', () 
   const site = sample()
   const action = newAction('Book', '')
   site.actions.push(action)
+  site.pages[0].sections[0].action = action.id
   assert.equal(errors(site)[0].actionId, action.id)
   action.status = 'closed'
   assert.deepEqual(errors(site), [])
@@ -162,6 +165,96 @@ test('manual checks are separate from validation and respect closing dates', () 
   assert.equal(releaseId(site), id)
   action.until = '2027-02-29'
   assert.equal(errors(site).length, 1)
+})
+
+test('a new button needs a destination, but removing or hiding it restores export', () => {
+  const site = sample()
+  const home = site.pages[0]
+  const section = home.sections[0]
+  const action = newAction('Volunteer')
+  site.actions.push(action)
+  section.boxes = [{ type: 'button', action: action.id, id: 'signup' }]
+  assert.deepEqual(errors(site)[0], {
+    level: 'error',
+    pageId: home.id,
+    sectionId: section.id,
+    elementId: 'signup',
+    actionId: action.id,
+    message: 'Connect “Volunteer” to a valid page or link, or close the action.',
+  })
+  assert.throws(() => bundle(site, render), /Connect/)
+  action.url = '/'
+  assert.match(audit(site)[0].message, /same page/)
+  action.url = ''
+  section.frames = { signup: { hidden: true } }
+  assert.deepEqual(audit(site), [])
+  section.boxes = []
+  assert.doesNotThrow(() => bundle(site, render))
+  section.action = action.id
+  assert.equal(errors(site).length, 1)
+  section.hidden = true
+  assert.deepEqual(errors(site), [])
+  site.navAction = action.id
+  assert.equal(errors(site).length, 1)
+})
+
+test('unresolved imported forms block release until omitted or replaced and checked', () => {
+  const site = sample()
+  const home = site.pages[0]
+  const check = { id: uid(), pageId: home.id, kind: 'Form', label: 'Sign up' }
+  site.migration = { pages: [], checks: [check] }
+  assert.equal(errors(site)[0].migrationId, check.id)
+  assert.throws(() => bundle(site, render), /Reconnect or omit/)
+  const version = releaseId(site)
+  check.omitted = true
+  assert.deepEqual(audit(site), [])
+  assert.equal(releaseId(site), version)
+  check.omitted = false
+  const signup = newAction('Join us', 'https://example.org/volunteer')
+  check.actionId = home.sections[0].action = signup.id
+  site.actions.push(signup)
+  assert.equal(audit(site).length, 1)
+  assert.equal(errors(site)[0].actionId, signup.id)
+  signup.checked = true
+  assert.deepEqual(audit(site), [])
+  home.sections[0].action = ''
+  assert.equal(errors(site)[0].migrationId, check.id)
+})
+
+test('entry checks go to the right record and detect changed translations', () => {
+  const site = sample()
+  const row = { id: uid(), values: {}, action: '' }
+  const c = {
+    id: uid(),
+    name: 'Events',
+    archive: true,
+    fields: [
+      { id: 'title', label: 'Event', type: 'text' },
+      { id: 'when', label: 'Date', type: 'date' },
+      { id: 'es', label: 'Descripción (es)', type: 'text' },
+    ],
+    items: [row],
+  }
+  site.collections.push(c)
+  for (const page of site.pages) page.sections.push(block('collection', { collection: c.id }))
+  assert.equal(errors(site)[0].itemId, row.id)
+  c.items = []
+  assert.equal(audit(site).length, 1)
+  assert.equal(audit(site)[0].collectionId, c.id)
+  c.items = [row]
+  row.values = { title: 'Cleanup', when: '2027-01-03', es: 'Limpieza' }
+  row.translationSource = translationStamp(c, row)
+  const active = () => audit(site, '2027-01-01')
+  assert.equal(active().length, 1)
+  assert.match(active()[0].message, /signup link/)
+  assert.equal(active()[0].collectionId, c.id)
+  assert.deepEqual(audit(site, '2027-01-04'), [])
+  row.values.title = 'Neighborhood cleanup'
+  assert.ok(active().some((x) => x.itemId === row.id && /translation/.test(x.message)))
+  row.values.when = '2027-02-32'
+  assert.ok(errors(site).some((x) => x.itemId === row.id && x.fieldId === 'when'))
+  row.action = newAction('Unresolved').id
+  assert.ok(errors(site).some((x) => x.itemId === row.id && /working action/.test(x.message)))
 })
 
 test('flag metadata, expired announcements, missing targets and image descriptions', () => {
@@ -227,4 +320,120 @@ test('network check omits credentials, reports unavailable pages and honors canc
     statuses.map((s) => s.ok),
     [true, false],
   )
+})
+
+test('an approval snapshot contains only the visible visitor copy and remains stable over time', () => {
+  const site = sample()
+  const original = site.pages[0].sections[0]
+  const old = newAction('Private signup', 'https://example.org/private')
+  old.until = '2027-01-01'
+  old.fallback = 'All seats taken'
+  const retired = newAction('Private retired button', 'https://example.org/retired')
+  site.actions.push(old, retired)
+  site.actions[0].checked = true
+  site.actions[0].fallback = 'Private temporary fallback'
+  site.migration = {
+    pages: [],
+    checks: [
+      { id: uid(), pageId: site.pages[0].id, kind: 'Form', label: 'Private intake', omitted: true },
+    ],
+  }
+  Object.assign(original, {
+    action: old.id,
+    body: 'Private draft',
+    boxes: [
+      { type: 'text', id: 'secret', text: 'Private hidden box' },
+      { type: 'text', id: 'visible', text: 'Public content', alt: 'Private old alt' },
+      { type: 'button', id: 'retired', action: retired.id },
+    ],
+    frames: {
+      secret: { hidden: true },
+      retired: { hidden: true },
+      body: { hidden: true },
+      visible: { w: 50 },
+      m_visible: { w: 90 },
+      retiredLayer: { x: 9 },
+    },
+  })
+  const c = {
+    id: uid(),
+    name: 'Markets',
+    archive: true,
+    fields: [
+      { id: 'title', type: 'text', label: 'Market' },
+      { id: 'date', type: 'date', label: 'Day' },
+      { id: 'details', type: 'text', label: 'Details' },
+    ],
+    items: [
+      {
+        id: 'old',
+        action: retired.id,
+        values: { title: 'Private old season', date: '2027-01-01' },
+      },
+      {
+        id: 'current',
+        action: '',
+        translationSource: 'Private edit marker',
+        values: {
+          title: 'Winter',
+          date: '2027-01-02',
+          details: 'Private details',
+          oldColumn: 'Private deleted field',
+        },
+      },
+    ],
+  }
+  site.collections.push(c, { ...c, id: uid(), name: 'Private disused list' })
+  site.pages[0].sections.push(
+    block('text', { hidden: true, title: 'Private hidden' }),
+    block('banner', { start: '2027-01-03', body: 'Private future' }),
+    block('text', { end: '2027-01-01', body: 'Private expired' }),
+    block('collection', {
+      collection: c.id,
+      end: '2027-01-02',
+      frames: { item_current_details: { hidden: true } },
+    }),
+  )
+  const before = structuredClone(site)
+  const snapshot = publicSnapshot(site, '2027-01-02')
+  assert.deepEqual(before, site)
+  assert.deepEqual(schema.parse(snapshot), snapshot)
+  assert.deepEqual(publicSnapshot(snapshot, '2028-01-01'), snapshot)
+  assert.ok(!/private|staff-only/i.test(JSON.stringify(snapshot)))
+  assert.equal(snapshot.pages[0].sections.length, 2)
+  assert.deepEqual(snapshot.pages[0].sections[0].frames, {
+    visible: { w: 50 },
+    m_visible: { w: 90 },
+  })
+  assert.equal(snapshot.pages[0].sections[0].boxes[0].text, 'Public content')
+  assert.deepEqual(
+    snapshot.collections[0].items.map((i) => i.values.title),
+    ['Winter'],
+  )
+  assert.equal(snapshot.actions[1].status, 'closed')
+  assert.equal(snapshot.actions[1].fallback, 'All seats taken')
+  assert.equal(snapshot.actions[0].checked, false)
+  assert.equal(snapshot.actions[0].url, '/seasons/summer')
+  assert.equal(publicSnapshot(site, '2027-01-01').actions[1].status, 'open')
+  assert.throws(() => publicSnapshot(site, ''), /date/)
+})
+
+test('a portable export retains scheduled announcements but removes private editing fields', () => {
+  const site = sample()
+  site.pages[0].sections.push(
+    block('text', { hidden: true, body: 'Staff-only section' }),
+    block('banner', { start: '2030-05-01', end: '2030-05-31', body: 'Spring fundraiser' }),
+  )
+  const version = releaseId(site)
+  site.pages[0].sections[1].body = 'Staff-only update'
+  assert.equal(releaseId(site), version)
+  let seen
+  bundle(site, (data, p) => {
+    seen = data
+    return render(data, p)
+  })
+  assert.equal(seen.pages[0].sections[1].body, 'Spring fundraiser')
+  assert.equal(seen.pages[0].sections[1].end, '2030-05-31')
+  assert.ok(!JSON.stringify(seen).includes('Staff-only'))
+  assert.equal(releaseId(seen), version)
 })

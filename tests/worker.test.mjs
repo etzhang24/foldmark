@@ -76,6 +76,7 @@ test('API routes are isolated from static editor assets', async () => {
     assert.equal(status.headers.get('cache-control'), 'no-store')
     assert.deepEqual(await status.json(), {
       assistant,
+      cloud: false,
       provider: 'OpenAI',
       locked: true,
       model: 'gpt-5.4-mini',
@@ -211,6 +212,48 @@ test('Unsupported edits, unrelated destinations, extra keys and malformed provid
     const res = await request({ h: { 'CF-Connecting-IP': '192.0.2.1' } })
     assert.equal(res.status, 422)
   }
+})
+test('a model event update can close one signup without sending private event records', async (t) => {
+  const prompt =
+    'Move Volunteer morning to January 9 at 2 pm and close registration for that event only.'
+  const proposal = {
+    op: 'event',
+    mode: 'update',
+    name: 'Volunteer morning',
+    date: '2040-01-09',
+    time: '2 pm',
+    registration: 'closed',
+  }
+  mock(t, async (url, options) => {
+    const body = JSON.parse(options.body)
+    const data = JSON.parse(body.messages[1].content)
+    assert.equal(data.context.today, '2039-12-12')
+    assert.ok(!JSON.stringify(data.context).includes('Volunteer morning'))
+    assert.ok(!JSON.stringify(data.context).includes('Compost clinic'))
+    return reply([
+      {
+        ...proposal,
+        collection: null,
+        originalDate: null,
+        place: null,
+        details: null,
+        url: null,
+        signup: null,
+        announce: null,
+      },
+    ])
+  })
+  const res = await request({
+    h: { 'CF-Connecting-IP': '192.0.2.40' },
+    body: { prompt, context: { ...context, today: '2039-12-12' } },
+  })
+  assert.equal(res.status, 200)
+  const { ops } = await res.json()
+  assert.deepEqual(ops, [proposal])
+  const { site } = execute(project, context.page, context.section, ops)
+  const [shift, clinic] = site.collections.find((c) => c.name === 'Events').items
+  assert.equal(site.actions.find((a) => a.id === shift.action).status, 'closed')
+  assert.equal(site.actions.find((a) => a.id === clinic.action).status, 'open')
 })
 test('Stored-secret and provider errors never echo a credential', async (t) => {
   const bindings = {
