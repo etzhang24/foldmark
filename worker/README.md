@@ -8,6 +8,10 @@ Run `node worker/build-access.mjs` and deploy the two generated Worker modules. 
 - One-use tickets last 90 seconds. Bearer sessions expire after four hours, stay in tab session storage and can be revoked on sign-out. Browser verification is separate from permission to use a site. Suspending a grant blocks future server requests under that grant. Downloaded files cannot be recalled. Staff can opt in to sharing, subject to reviewer confirmation. Retain only operationally necessary application information.
 - Run `node --test tests/*.test.mjs` for local checks. The access tests use simulated identity callbacks, SQLite transactions, and mocked site fetches.
 
+## Test the complete workflow locally
+
+Use Node 24 or newer and the project dependencies. Install the optional test runner with `npm install --no-save --ignore-scripts jsdom@26.1.0`. Run `node worker/build-access.mjs`, `npm run build:pages` and `node tests/onboarding.cjs`. This exercises the compiled editor and reader, the standalone site Worker, and two independent SQLite databases. The sign-in identity, network, DNS and host provisioning are simulated. The test does not contact production or use real credentials.
+
 ## Private staging
 
 Build with `node build-preview.mjs` and deploy only the contents of `preview-dist` as static assets to the separate `foldmark-preview` Worker. It has no database binding, login cookies or API keys. Deploy `worker/foldmark-reader.mjs` (rebuilt with `node worker/build-access.mjs`) to the existing reader, retaining its bindings and reviewer variable. Then deploy the updated editor. The login Worker is unchanged.
