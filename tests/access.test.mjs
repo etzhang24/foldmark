@@ -314,3 +314,94 @@ test('Only the dedicated read-only viewer can redeem preview passes, which canno
   await org(await login(bob),'stageOff',{id,expected:current})
   await preview(guest,403)
 })
+
+test('Hosting stays in the nonprofit account. Pair the destination, queue only designated releases, verify deployment and disconnect',async t=>{
+  const {zipSync,strToU8}=await import('fflate')
+  const {build}=await import('../hosting/build.mjs')
+  const fs=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const dir=await fs.mkdtemp(tmpdir()+'/fm-build-')
+  t.after(()=>fs.rm(dir,{force:true,recursive:true}))
+  const host='garden-connection.pages.dev'
+  const hook='https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/'+crypto.randomUUID()
+  let marker={}, server, rejectHook=false, calls=0
+  const {env,org,approvedTeam,login}=fixture(t,async(url,options)=>{
+    if(url===reader+'/api/site-build'){
+      return api.fetch(new Request(url,options),server)
+    }
+    if(url===hook){
+      calls++;assert.equal(options.method,'POST');assert.equal(options.redirect,'error')
+      return new Response(null,{status:rejectHook?503:200})
+    }
+    assert.equal(new URL(url).origin,'https://'+host)
+    assert.equal(new URL(url).pathname,'/foldmark-status.json')
+    assert.equal(options.redirect,'error')
+    return Response.json(marker)
+  })
+  server=env
+  const {member,id}=await approvedTeam()
+  const staff=await login(bob), outsider=await login(stranger)
+  await org(outsider,'deliveryStatus',{id},403)
+  await org(staff,'deliverySetup',{id},403)
+  assert.equal((await org(member,'deliveryStatus',{id})).canManage,true)
+  const {key,proof}=await org(member,'deliverySetup',{id})
+  assert.equal(proof,await digest('foldmark-check:'+id+':'+key))
+  await org(key,'me',{},401)
+  const buildRead=(token,extra={})=>api.fetch(new Request(reader+'/api/site-build',{method:'POST',headers:{
+    'Content-Type':'application/json',Authorization:'Bearer '+token,...extra
+  },body:JSON.stringify({id})}),server)
+  assert.equal((await buildRead(member)).status,403)
+  assert.equal((await buildRead(key,{Origin:studio})).status,403)
+  const pair={id,proof,host,hook,publishers:[bob]}
+  await org(member,'deliveryConnect',{...pair,host:'garden.example.org'},400)
+  await org(member,'deliveryConnect',{...pair,hook:'https://garden.org/'},400)
+  await org(staff,'deliveryConnect',pair,403)
+  await org(member,'deliveryConnect',pair,409)
+  const deploy=async path=>{
+    await build({id,key,out:dir+'/'+path})
+    marker=JSON.parse(await fs.readFile(dir+'/'+path+'/foldmark-status.json','utf8'))
+    return fs.readFile(dir+'/'+path+'/index.html','utf8')
+  }
+  assert.match(await deploy('original'),/setup in progress/)
+  const connected=await org(member,'deliveryConnect',pair)
+  assert.equal(connected.connected,true)
+  assert.equal(JSON.stringify(connected).includes(hook),false)
+  const status=await org(staff,'deliveryStatus',{id})
+  assert.ok(status.canPublish && !status.canManage && status.checked)
+  assert.equal(status.proof,null)
+  assert.equal(JSON.stringify(status).includes(key),false)
+  const content=i=>'<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'none\'; connect-src \'none\'; form-action \'none\'; base-uri \'none\'; object-src \'none\'; frame-src \'none\';"><meta name="robots" content="noindex,nofollow"></head><body>Spring calendar '+i+'</body></html>'
+  let previous=null, expected=null
+  const publish=async version=>{
+    await org(member,'save',{id,version:version-1,project:{format:'foldmark-layout-1',pages:[{html:content(version),url:site}]}})
+    expected=(await org(member,'stagePublish',{id,version,expected})).current
+    const src=await org(staff,'deliverySource',{id,expected})
+    assert.equal(src.project.pages[0].html,content(version))
+    const archive=Buffer.from(zipSync({'index.html':strToU8(src.project.pages[0].html)})).toString('base64')
+    const result=await org(staff,'deliveryPublish',{id,host,expected,previous,archive})
+    assert.equal(result.triggered,!rejectHook)
+    assert.notEqual(result.deployed,result.release.id)
+    assert.equal(JSON.stringify(result).includes(hook),false)
+    previous=result.release.id
+    return previous
+  }
+  const one=await publish(1)
+  assert.equal(calls,1)
+  assert.match(await deploy('release1'),/Spring calendar 1/)
+  assert.equal((await org(staff,'deliveryStatus',{id})).deployed,one)
+  rejectHook=true
+  const two=await publish(2)
+  assert.equal(calls,2)
+  rejectHook=false
+  const retried=await org(staff,'deliveryRetry',{id,host,previous:two})
+  assert.ok(retried.triggered);assert.equal(calls,3)
+  assert.match(await deploy('release2'),/Spring calendar 2/)
+  await org(staff,'deliveryRollback',{id,host,previous:one},409)
+  const rollback=await org(staff,'deliveryRollback',{id,host,previous:two})
+  assert.equal(rollback.release.id,one)
+  assert.equal(rollback.deployed,two)
+  assert.match(await deploy('restore'),/Spring calendar 1/)
+  await org(member,'deliveryDisconnect',{id,proof})
+  assert.equal((await buildRead(key)).status,403)
+  assert.match(await fs.readFile(dir+'/restore/index.html','utf8'),/Spring calendar 1/)
+})
