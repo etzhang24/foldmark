@@ -368,11 +368,11 @@ export function Inspector({ ctx }) {
           <h4>Entries</h4>
           <Btn i="plus" label={'New ' + (event ? 'event' : 'entry')} onClick={add} />
         </div>
-        {orderedItems(c, day).map((x) => (
+        {orderedItems(c, day).map((x, index) => (
           <div key={x.id}>
             {row(
-              x.values[firstText(c)] || 'Untitled',
-              'file',
+              x.values[firstText(c)] || x.values.photoAlt || (x.values.photo ? 'Photo ' + (index + 1) : 'Untitled'),
+              x.values.photo ? 'photo' : 'file',
               () => show({ ...nav, id: 'item', iid: x.id }),
               note(x),
             )}
@@ -402,7 +402,7 @@ export function Inspector({ ctx }) {
               <Btn
                 i="trash"
                 label={'Delete ' + x.label}
-                disabled={x.id === firstText(c)}
+                disabled={x.id === firstText(c) || c.fields.length === 1}
                 onClick={() =>
                   confirm('Remove this field from all entries?', () =>
                     change((d) => {

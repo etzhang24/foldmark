@@ -385,6 +385,23 @@ function cards(site, els, kit, heading, body) {
   return section
 }
 
+// A single link can wrap a whole gallery. Keep one destination on the
+// section and one independently replaceable entry for each copied image.
+export function photoGallery(site, pictures, name, body, action) {
+  const items = pictures
+    .filter(({ image }) => image)
+    .map(({ image, alt }) => ({
+      id: uid(),
+      values: { photo: image, photoAlt: alt || '' },
+      action: '',
+    }))
+  if (!items.length) return null
+  const fields = [{ id: 'photo', type: 'image', label: 'Photo' }]
+  const gallery = listSection(site, { name: name || 'Photos', fields, items, body }, 'grid')
+  gallery.action = action
+  return gallery
+}
+
 function listSection(site, { name, fields, items, body }, layout) {
   const prior = site.collections.find(
     (c) =>
@@ -534,8 +551,20 @@ function extract(site, doc, kit) {
           Object.assign(current, picture)
         }
       } else if (el.matches('a[href]') && !el.querySelector('h1,h2,h3,h4,h5,h6')) {
-        if (el.querySelector('img')) {
-          const picture = kit.picture(el.querySelector('img'))
+        const images = [...el.querySelectorAll('img')]
+        if (images.length > 1) {
+          const pictures = images.map(kit.picture)
+          if (pictures.some((p) => p.image)) {
+            if (current.image || current.action || current.type === 'hero') flush()
+            const gallery = photoGallery(site, pictures, current.title, current.body, kit.link(el))
+            sections.push(gallery)
+            for (const img of images) kit.report.records.set(img, { section: gallery })
+            kit.report.records.set(el, { section: gallery })
+            current = block('text')
+            continue
+          }
+        } else if (images.length) {
+          const picture = kit.picture(images[0])
           if (picture.image) {
             if (current.image || current.action) flush()
             Object.assign(current, picture)
@@ -980,6 +1009,9 @@ export function resolveImport(site, id, fix) {
     ) {
       record.values.photo = image
       record.values.photoAlt = alt
+    } else if (collection?.fields.length === 1 && collection.fields[0].type === 'image') {
+      const field = collection.fields[0].id
+      collection.items.push({ id: uid(), values: { [field]: image, [field + 'Alt']: alt }, action: '' })
     } else if (!section.image && !section.frames?.image?.hidden && !section.collection) {
       section.image = image
       section.alt = alt

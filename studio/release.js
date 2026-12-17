@@ -229,6 +229,8 @@ export function audit(site, today = localDay()) {
     duplicateIds(c.items, `${c.name} entries`, ctx)
     const firstText = c.fields.find((f) => f.type === 'text')
     const firstDate = c.fields.find((f) => f.type === 'date')
+    const gallery = c.fields.length === 1 && c.fields[0].type === 'image' && c.items.length > 1
+    let missingDescriptions = 0
     const events = isEvent(c)
     if (!c.items.length)
       warn(
@@ -271,11 +273,17 @@ export function audit(site, today = localDay()) {
         if (f.type === 'image') {
           if (!safeImage(val)) error(`Replace the unsupported image for ${label}.`, ctx)
           else if (!item.values[f.id + 'Alt']?.trim() && !item.values[firstText?.id]?.trim()) {
-            warn(`Describe the ${f.label} image for ${label}.`, ctx)
+            if (gallery) missingDescriptions++
+            else warn(`Describe the ${f.label} image for ${label}.`, ctx)
           }
         }
       }
     }
+    if (missingDescriptions)
+      warn(
+        `Review image descriptions in “${c.name}”. ${missingDescriptions} of ${c.items.length} are blank. Leave decorative photos blank.`,
+        ctx,
+      )
   }
   for (const { from, to } of site.redirects) {
     if (

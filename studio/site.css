@@ -194,6 +194,16 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2.2cqw;
 }
+.publicSite .grid.entries.gallery {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(82px, 10cqw, 172px)), 1fr));
+  gap: clamp(6px, 1cqw, 18px);
+}
+.publicSite .grid.gallery .plane.cardplane > .piece-image {
+  margin: 0;
+}
+.publicSite .grid.gallery .cardpic {
+  aspect-ratio: 1;
+}
 .publicSite .entries h3 {
   font-size: clamp(22px, 2.6cqw, 62px);
   letter-spacing: -0.037em;

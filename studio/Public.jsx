@@ -181,6 +181,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
     ) : null
   function records(s, c) {
     if (!c) return edit ? <small>Choose a collection to show here.</small> : null
+    const gallery = c.fields.length === 1 && c.fields[0].type === 'image'
     return (
       <>
         {c.search && (
@@ -197,7 +198,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
             </p>
           </div>
         )}
-        <div className={'entries ' + s.layout}>
+        <div className={'entries ' + s.layout + (gallery ? ' gallery' : '')}>
           {orderedItems(c, day).map((item) => {
             const when = c.archive ? item.values[c.fields.find((f) => f.type === 'date')?.id] : ''
             const hide = archived(c, item, day)
