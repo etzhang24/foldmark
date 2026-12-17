@@ -1,0 +1,13 @@
+{
+  "name": "foldmark-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "npx --yes wrangler@4 deploy" },
+  "cloudflare": {
+    "bindings": {
+      "DB": { "description": "Keep the website files in a new database owned by your organization. Choose a separate database for each website." },
+      "FOLDMARK_CODE": { "description": "Paste your connection code from Live site in Foldmark. Keep this value private." }
+    }
+  }
+}
