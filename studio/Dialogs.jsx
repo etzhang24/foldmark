@@ -121,9 +121,9 @@ export function Imports({ close, replace, api, status }) {
       ) : (
         <>
           <p>
-            Start with a public page you have permission to edit. Foldmark copies its content
-            into a new layout. Forms, video and interactive features need review.
+            This editor converts public content into new sections. To change a page in place, import its original layout.
           </p>
+          <Btn className="primary full" onClick={()=>location.assign(location.pathname+'?import=1')}>Import original layout</Btn>
           <fieldset disabled={busy}>
             <form onSubmit={e=>{
               e.preventDefault()

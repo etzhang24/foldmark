@@ -19,6 +19,28 @@ export async function local(key, value) {
     tx.onabort = () => reject(tx.error)
   })
 }
+// Keep the local draft index and the project together in one transaction,
+// including when two tabs are editing different sites at the same time.
+export async function updateLayout(item, project) {
+  const conn = await db
+  const key = name => draftKey(name, embedded?.dataset.key, pilot, client)
+  return new Promise((resolve, reject) => {
+    const tx = conn.transaction('drafts','readwrite')
+    const store = tx.objectStore('drafts')
+    const read = store.get(key('layout-list'))
+    let rows
+    read.onsuccess = () => {
+      rows = (read.result || []).filter(row => row.id !== item.id)
+      if (project) {
+        store.put(project, key('layout-' + item.id))
+        rows.unshift(item)
+      } else store.delete(key('layout-' + item.id))
+      store.put(rows,key('layout-list'))
+    }
+    tx.oncomplete = () => resolve(rows)
+    tx.onabort = () => reject(tx.error)
+  })
+}
 const relay =
   location.origin === 'https://foldmark.columbia-software-solutions.workers.dev'
     ? 'https://foldmark-builder.columbia-software-solutions.workers.dev'

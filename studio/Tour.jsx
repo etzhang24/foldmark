@@ -47,6 +47,7 @@ export function Welcome({ start, skip, bring, project, create }) {
               )}
             </div>
             <div className="welcomeChoices">
+              <button onClick={()=>location.assign(location.pathname+'?import=1')}>Keep original layout</button>
               <button onClick={start}>Start guided tour</button>
               <button onClick={create}>Create a new site</button>
             </div>

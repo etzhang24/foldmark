@@ -19,6 +19,7 @@ import { Imports, NewPage, Review } from './Dialogs.jsx'
 import { plan, execute, syncEventBanners } from './planner.js'
 import { api, local, teamHost, pilot, client } from './store.js'
 import { PilotBar, PilotFeedback } from './Pilot.jsx'
+import { OriginalApp } from './Original.jsx'
 import { ClientEntry, ClientBar } from './Client.jsx'
 import { sampleTitle, exampleTitle, clientSection, matchesClient } from './pilot.js'
 import css from './studio.css'
@@ -592,6 +593,7 @@ function Studio({ initial, history, fresh }) {
   }
   function backHome() {
     if (client) return window.location.assign(location.pathname + location.search)
+    if (new URLSearchParams(location.search).has('studio')) return window.location.assign(location.pathname+'?import=1')
     if (pilot) return window.location.assign(location.pathname)
     window.history.pushState(null, '', location.pathname + location.search)
     showLanding()
@@ -1513,6 +1515,12 @@ async function init() {
       <SharedPage reviewToken={query.get('review')} liveToken={query.get('live')} />,
     )
   }
+  const hosted = location.hostname.endsWith('.workers.dev') || location.hostname.endsWith('.pages.dev')
+  const standalone = document.getElementById('foldmark-layout')
+  const directImport = !query.has('studio') && !query.has('sections') && !query.has('demo') &&
+    (client || (!query.has('site') && !pilot && location.hash !== '#editor' && (hosted || query.has('import'))))
+  if (standalone || (!document.getElementById('initial-site') && directImport))
+    return createRoot(document.getElementById('root')).render(<OriginalApp/>)
   let site, history
   try {
     site = schema.parse(await local('project'))
