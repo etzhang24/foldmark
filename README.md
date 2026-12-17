@@ -5,7 +5,7 @@
 ## Request access
 
 1. Choose **Continue with email**. Verify your address with the one-time code Cloudflare sends to your inbox. Google Workspace, Microsoft and other email providers can receive the code.
-2. Enter your nonprofit’s name and public homepage. You may request access for everyone on a staff-only email domain. Use individual requests for shared providers, volunteers or domains that include people outside your team.
+2. Enter your nonprofit’s name and public homepage. You may request access for everyone on a staff-only email domain. Use individual requests for shared providers, volunteers or domains that include people outside your team. Common campus-wide addresses such as @columbia.edu are automatically limited to individual access.
 3. CSS checks your connection to the website and reviews the request. Sign in again to check its status. No DNS change is required. This release does not send decision emails.
 4. Once approved, **Open workspace** loads your team’s last save or imports your approved homepage. Staff on an approved domain automatically see their site after verifying their own email.
 
@@ -19,7 +19,7 @@ Your original website stays unchanged. Check the phone preview and **Review** be
 
 ## CSS review
 
-Sign in as a designated reviewer to see pending applications. Verify that the requester is authorized for the exact address, independently of their note. Confirm that only trusted staff receive addresses on the proposed email domain before granting team access. If in doubt, limit approval to the individual. Approval for an existing site gives access to its existing shared draft. Pause or restore each grant separately. A person may still qualify through another approved grant. Review authority alone does not grant access to team drafts.
+Sign in as a designated reviewer to see pending applications. Verify that the requester is authorized for the exact address, independently of their note. Confirm that only trusted staff receive addresses on the proposed email domain before granting team access. Access defaults to the individual. Select the team option explicitly to grant it to a staff domain. Approval for an existing site gives access to its existing shared draft. Pause or restore each grant separately. A person may still qualify through another approved grant. Review authority alone does not grant access to team drafts.
 
 See [Worker setup](worker/README.md) for deployment and access controls.
 

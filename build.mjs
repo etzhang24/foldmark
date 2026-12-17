@@ -33,7 +33,7 @@ await writeFile(
   dest + '/index.html',
   '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     (dest === 'pages-dist'
-      ? '<meta name="robots" content="noindex,nofollow"><meta name="description" content="Import a public website, edit text and images on the page, preview on mobile and keep your own copy.">'
+      ? '<meta name="robots" content="noindex,nofollow"><meta name="description" content="Request access for your nonprofit, then edit and save a shared copy of your website with your team.">'
       : '') +
     '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Foldmark</title><meta name="referrer" content="no-referrer"><link rel="icon" href="data:,"></head><body style="margin:0"><div id="root"></div><script id="foldmark-code">' +
     source +
