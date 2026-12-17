@@ -1,6 +1,7 @@
-import { pilotMode, draftKey } from './pilot.js'
+import { pilotMode, draftKey, clientFor, allowClientImport } from './pilot.js'
 const embedded = document.getElementById('initial-site')
-export const pilot = pilotMode(location.search, !!embedded)
+export const client = clientFor(location.search, !!embedded)
+export const pilot = !!client || pilotMode(location.search, !!embedded)
 const db = new Promise((resolve, reject) => {
   const req = indexedDB.open('foldmark-studio-1', 1)
   req.onupgradeneeded = () => req.result.createObjectStore('drafts')
@@ -8,7 +9,7 @@ const db = new Promise((resolve, reject) => {
   req.onerror = () => reject(req.error)
 })
 export async function local(key, value) {
-  key = draftKey(key, embedded?.dataset.key, pilot)
+  key = draftKey(key, embedded?.dataset.key, pilot, client)
   const conn = await db
   return new Promise((resolve, reject) => {
     const tx = conn.transaction('drafts', value ? 'readwrite' : 'readonly'),
@@ -18,13 +19,14 @@ export async function local(key, value) {
     tx.onabort = () => reject(tx.error)
   })
 }
-export const teamHost =
-  !pilot && location.origin === 'https://foldmark.columbia-software-solutions.workers.dev'
+const relay =
+  location.origin === 'https://foldmark.columbia-software-solutions.workers.dev'
     ? 'https://foldmark-builder.columbia-software-solutions.workers.dev'
     : ''
+export const teamHost = pilot ? '' : relay
 export async function api(endpoint, data, method = 'POST', code = '', signal) {
-  if (pilot) throw Error('Open Foldmark home to use online features.')
-  const response = await fetch(teamHost + '/api/' + endpoint, {
+  if (pilot && !allowClientImport(client, endpoint, data, method, code)) throw Error('Open Foldmark home to use online features.')
+  const response = await fetch(relay + '/api/' + endpoint, {
     redirect: 'error',
     credentials: 'omit',
     cache: 'no-store',

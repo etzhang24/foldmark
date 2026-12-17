@@ -17,9 +17,10 @@ import { Site, publicStyle } from './Public.jsx'
 import { Inspector } from './Inspector.jsx'
 import { Imports, NewPage, Review } from './Dialogs.jsx'
 import { plan, execute, syncEventBanners } from './planner.js'
-import { api, local, teamHost, pilot } from './store.js'
+import { api, local, teamHost, pilot, client } from './store.js'
 import { PilotBar, PilotFeedback } from './Pilot.jsx'
-import { sampleTitle, exampleTitle } from './pilot.js'
+import { ClientEntry, ClientBar } from './Client.jsx'
+import { sampleTitle, exampleTitle, clientSection, matchesClient } from './pilot.js'
 import css from './studio.css'
 import { Updates, updatesCss } from './Updates.jsx'
 import { SharedPage, cloudCss } from './Cloud.jsx'
@@ -78,7 +79,7 @@ function Studio({ initial, history, fresh }) {
     [hasDraft, rememberDraft] = useState(!fresh || !welcome),
     [step, guide] = useState(0)
   const originalHeading = sampleTitle
-  const [practicing, practice] = useState(pilot && location.hash !== '#editor')
+  const [practicing, practice] = useState(!!client || (pilot && location.hash !== '#editor'))
   const [downloaded, downloadedSite] = useState(null)
   const [design, setDesign] = useState(false)
   const rootPanel = () => ({ id: design ? 'pages' : 'updates' })
@@ -160,7 +161,7 @@ function Studio({ initial, history, fresh }) {
       })
   }, [site, hasDraft])
   useEffect(() => {
-    document.title = pilot && practicing ? 'Foldmark · Try a sample update' : welcome ? 'Foldmark · Try the website editor' : site.name + ' · Foldmark'
+    document.title = client ? client.name + ' · Foldmark' : pilot && practicing ? 'Foldmark · Try a sample update' : welcome ? 'Foldmark · Try the website editor' : site.name + ' · Foldmark'
   }, [site.name, welcome, practicing])
   useEffect(() => {
     if (side.current) side.current.scrollTop = 0
@@ -289,7 +290,7 @@ function Studio({ initial, history, fresh }) {
       '<script id="foldmark-code">' +
       source +
       '</script></body></html>'
-    saveFile('Foldmark-editor.html', file, 'text/html')
+    saveFile(client ? 'Foldmark-' + client.slug + '.html' : 'Foldmark-editor.html', file, 'text/html')
     checkpoint('Editor handoff')
     if (keepOpen !== true) close()
   }
@@ -340,7 +341,8 @@ function Studio({ initial, history, fresh }) {
       if (!(e.metaKey || e.ctrlKey)) return
       if (e.key === 's') {
         e.preventDefault()
-        download()
+        if (client && guidedPilot) savePractice()
+        else download()
       }
       if (
         e.key.toLowerCase() === 'z' &&
@@ -589,6 +591,7 @@ function Studio({ initial, history, fresh }) {
     greet(true)
   }
   function backHome() {
+    if (client) return window.location.assign(location.pathname + location.search)
     if (pilot) return window.location.assign(location.pathname)
     window.history.pushState(null, '', location.pathname + location.search)
     showLanding()
@@ -603,6 +606,7 @@ function Studio({ initial, history, fresh }) {
     return () => window.removeEventListener('popstate', navigate)
   }, [])
   function startTour() {
+    if (client) return
     practice(false)
     if (hasDraft) replace(sample())
     if (welcome) openEditor()
@@ -640,11 +644,27 @@ function Studio({ initial, history, fresh }) {
   }
   const programs = site.collections.find((c) => c.name === 'Programs')
   const home = site.pages[0],
-    hero = home.sections.find((s) => s.type === 'hero')
+    hero = client ? clientSection(site, client) : home.sections.find((s) => s.type === 'hero')
   const locked = thinking || !!draft
   // The exercise uses Studio's real canvas, undo stack, responsive preview
   // and handoff. Expanding the editor keeps the same isolated practice draft.
   const guidedPilot = practicing && !!hero && !locked && !step
+  const TaskBar = client ? ClientBar : PilotBar
+  function targetHeading() {
+    const sections = pad.current?.querySelectorAll('[data-section]') || []
+    return [...sections].find(el => el.dataset.section === hero?.id)?.querySelector('h1, h2')
+  }
+  useEffect(() => {
+    if (!client || !guidedPilot) return
+    let active = true
+    const center = () => {
+      if (active) targetHeading()?.scrollIntoView({ block: 'center' })
+    }
+    const frame = requestAnimationFrame(center)
+    const images = Array.from(pad.current?.querySelectorAll('img') || []).filter(img => !img.complete)
+    Promise.allSettled([document.fonts?.ready, ...images.map(img => img.decode?.())]).then(center)
+    return () => { active = false; cancelAnimationFrame(frame) }
+  }, [guidedPilot, preview, hero?.id, width, small])
   function practiceView(phone = false) {
     close()
     go(home.id)
@@ -653,7 +673,7 @@ function Studio({ initial, history, fresh }) {
     onDate('')
     switchMode(false)
     requestAnimationFrame(() => {
-      pad.current?.querySelector('.hero h1')?.scrollIntoView({block:'nearest'})
+      if (!client) targetHeading()?.scrollIntoView({block:'nearest'})
     })
   }
   function explore() {
@@ -836,11 +856,11 @@ function Studio({ initial, history, fresh }) {
         (preview ? 'preview' : '')
       }
     >
-      {guidedPilot ? <PilotBar
+      {guidedPilot ? <TaskBar client={client}
         title={hero.title} atHome={page === home} preview={preview} width={width}
         edit={() => practiceView()} phone={() => practiceView(true)}
         pickTitle={() => {
-          const heading = pad.current?.querySelector('.hero h1[contenteditable]')
+          const heading = targetHeading()
           if (!heading) return
           heading.scrollIntoView({ block: 'center' })
           heading.focus()
@@ -1189,7 +1209,10 @@ function Studio({ initial, history, fresh }) {
             {pilot && !guidedPilot && !locked && !step && !preview && (
               <button className="guideBtn" onClick={() => dialog('feedback')}>Feedback</button>
             )}
-            {demo && !guidedPilot && !locked && !step && !preview && (
+            {client && hero && !guidedPilot && !locked && !preview && (
+              <button className="guideBtn" onClick={() => {practice(true); practiceView()}}>Guided edit</button>
+            )}
+            {demo && !client && !guidedPilot && !locked && !step && !preview && (
               <button className="guideBtn" onClick={openGuide}>
                 Guide
               </button>
@@ -1214,7 +1237,7 @@ function Studio({ initial, history, fresh }) {
                 ) : (
                   <>
                     <I n={saved.startsWith('Save failed') ? 'warning' : 'check'} size={14} />
-                    {guidedPilot && saved === 'Saved locally' ? 'Sample · Saved locally' : saved}
+                    {!client && guidedPilot && saved === 'Saved locally' ? 'Sample · Saved locally' : saved}
                   </>
                 )}
               </div>
@@ -1232,6 +1255,7 @@ function Studio({ initial, history, fresh }) {
                 key={displayed.id + '-' + (preview || locked)}
                 site={doc}
                 proposal={locked}
+                linksOff={!!client}
                 page={displayed}
                 day={day}
                 edit={preview || locked || guidedPilot ? null : edit}
@@ -1261,7 +1285,7 @@ function Studio({ initial, history, fresh }) {
         />
       )}
       {pilot && popup === 'feedback' && (
-        <PilotFeedback downloaded={downloaded === site} close={close}
+        <PilotFeedback client={client} downloaded={downloaded === site} close={close}
           retry={savePractice} explore={explore} home={backHome} />
       )}
       {!pilot && popup === 'access' && (
@@ -1374,12 +1398,12 @@ function Studio({ initial, history, fresh }) {
               <Btn className="full" i="back" onClick={backHome}>
                 Back to Foldmark home
               </Btn>
-              <Btn className="full" i="builder" onClick={openGuide}>
+              {!client && <Btn className="full" i="builder" onClick={openGuide}>
                 Guided tour
-              </Btn>
+              </Btn>}
             </>
           )}
-          {pilot ? <p>This is a separate practice draft. Go to Foldmark home to start or import your own site.</p> : <>
+          {client ? <p>Your {client.name} draft stays in this browser. Nothing goes live.</p> : pilot ? <p>This is a separate practice draft. Go to Foldmark home to start or import your own site.</p> : <>
             <Btn className="full" i="plus" onClick={() => dialog('new')}>New site</Btn>
             <Btn className="full" i="folder" onClick={() => dialog('import')}>Open or import a site</Btn>
           </>}
@@ -1400,13 +1424,13 @@ function Studio({ initial, history, fresh }) {
           <Btn className="full" i="history" onClick={() => dialog('history')}>
             Version history
           </Btn>
-          <Btn
+          {!client && <Btn
             className="full"
             i="home"
             onClick={() => confirm('Reopen the garden example?', () => replace(sample()))}
           >
             Reopen sample
-          </Btn>
+          </Btn>}
           <p>
             Changes are saved in this browser. Keep a project file to continue editing elsewhere.
             Review prepares the public website separately.
@@ -1496,7 +1520,14 @@ async function init() {
   } catch {}
   const seed = document.getElementById('initial-site')
   if (seed && !site) site = schema.parse(JSON.parse(seed.textContent))
-  createRoot(document.getElementById('root')).render(
+  const root = createRoot(document.getElementById('root'))
+  if (!seed && query.has('site')) {
+    const saved = matchesClient(site, client) ? site : null
+    const versions = (history || []).filter(v => matchesClient(v.site, client))
+    return root.render(<ClientEntry client={client} saved={saved} history={versions}
+      open={(data, versions) => root.render(<Studio initial={data} history={versions} fresh={false} />)}/>)
+  }
+  root.render(
     <Studio initial={site || sample()} history={history || []} fresh={demo && !site} />,
   )
 }

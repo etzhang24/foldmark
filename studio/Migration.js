@@ -6,6 +6,7 @@ const key = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,90}$/)
 const label = z.string().max(180)
 const count = z.number().int().min(0).max(30000)
 export const migrationSchema = z.object({
+  trialSection: key.optional(),
   pages: z
     .array(
       z.object({

@@ -462,3 +462,24 @@
   .pilotHeader .sampleFlag { display: none; }
   .pilotTask .trail span { display: none; }
 }
+
+.clientWelcome main {gap: 6%; justify-content: space-between;}
+.clientWelcome strong {overflow-wrap: anywhere; font-weight: 560; color: #1a253c}
+.clientWelcome aside {display:block; border:0; width: 37%; padding: clamp(22px,3.8vw,56px); background: #eaf0ff; color: #2448cd; border-radius: 20px}
+.clientWelcome aside h2 {color: #162951; font: 480 clamp(28px,3vw,42px)/1.05 Leaf,Georgia,serif; letter-spacing: -.05em; margin: 24px 0}
+.clientWelcome aside p {font-size: 16px; color: #314364; margin: 0 0 16px}
+.clientWelcome aside p:last-child {margin: 0}
+.clientWelcome .clientError {margin: 12px 0 0; color: #932729; font-size: 16px}
+.clientWelcome .welcomeNote {color: #394759}
+.studio.guiding .publicSite .band [contenteditable] {outline: 2px dashed #2955f5; outline-offset: 4px; cursor: text; border-radius: 2px;}
+.studio.guiding .publicSite .band [contenteditable]:focus {outline-style: solid}
+@media(max-width:760px) {
+  .clientWelcome main {display: block; padding: 32px 0}
+  .clientWelcome main section, .clientWelcome aside {width:100%}
+  .clientWelcome aside {margin: 28px 0 0}
+  .clientWelcome aside h2 {margin: 12px 0}
+  .clientWelcome aside p {font-size:15px}
+  .clientWelcome .startRow .btn {flex: 1 0 auto; justify-content:center}
+  .pilotSteps .row {flex-wrap:wrap; gap:5px}
+  .pilotSteps .btn {font-size:13px; padding-inline:10px;}
+}

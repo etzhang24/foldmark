@@ -1,10 +1,12 @@
 const maxBytes = 1_750_000
 const raster = /^image\/(jpeg|png|webp)$/i
+const tapHome = 'https://www.theanimationproject.org/'
+const tapAssets = 'https://images.squarespace-cdn.com/content/v1/5d853c9bd277641ad03a954e/'
 
-// Only copy static files from the same public site the editor asked to read.
-// Never send a signed URL, third-party tracker or login to the CSS relay.
+// The Animation Project serves its homepage photos from a separate Squarespace
+// directory. Keep only its static assets, never arbitrary CDN paths or queries.
 export function publicPhotoURL(src, page) {
-  if (typeof src !== 'string' || !src.trim() || /[?#\\\x00-\x1f]/.test(src)) return ''
+  if (typeof src !== 'string' || !src.trim() || /[#\\\x00-\x1f]/.test(src)) return ''
   try {
     const base = new URL(page)
     const url = new URL(src, base)
@@ -13,12 +15,17 @@ export function publicPhotoURL(src, page) {
       base.username || base.password || base.port ||
       !base.hostname.includes('.') ||
       /^[\d.]+$|\.(local|internal|lan|localhost|arpa)\.?$/i.test(base.hostname) ||
-      url.origin !== base.origin || url.protocol !== 'https:' ||
+      url.protocol !== 'https:' ||
       url.username || url.password || url.port ||
       url.href.length >= 500 ||
       !/\.(?:jpe?g|png|webp)$/i.test(url.pathname)
     ) return ''
-    return url.href
+    if (url.origin === base.origin) return src.includes('?') ? '' : url.href
+    if (base.href !== tapHome || !url.href.startsWith(tapAssets)) return ''
+    const path = url.href.slice(tapAssets.length)
+    if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.+~-]+(?:\?format=(?:100|300|500|750|1000|1500|2500)w)?$/.test(path)) return ''
+    // Deduplicate the responsive and original variants under the same key.
+    return url.origin + url.pathname
   } catch {
     return ''
   }
@@ -108,17 +115,22 @@ export async function copyPublicPhotos(urls, page, relay, progress, placementsCo
     if (queue.size === limit) break
   }
   if (!queue.size) return result
-  const pending = [...queue]
   const base = new URL(page)
   if (relay && (base.search || base.hash || base.href.length > 3000)) return result
+  const pending = [], browser = []
+  for (const url of queue) {
+    if (relay && new URL(url).origin === base.origin) pending.push(url)
+    else browser.push(url)
+  }
   const controller = new AbortController()
   const { signal } = controller
   let done = 0
   async function run() {
-    while (pending.length && !signal.aborted) {
-      const photos = pending.splice(0, relay ? 10 : 1)
+    while ((pending.length || browser.length) && !signal.aborted) {
+      const throughRelay = pending.length > 0
+      const photos = throughRelay ? pending.splice(0, 10) : browser.splice(0, 1)
       let response
-      if (relay) {
+      if (throughRelay) {
         try {
           response = await relay('import', { url: base.href, photos })
         } catch {
@@ -128,7 +140,8 @@ export async function copyPublicPhotos(urls, page, relay, progress, placementsCo
       for (const [i, url] of photos.entries()) {
         if (signal.aborted) return
         try {
-          const blob = relay ? received(response?.photos?.[i]) : await direct(url, signal)
+          const source = new URL(url).origin === base.origin ? url : url + '?format=750w'
+          const blob = throughRelay ? received(response?.photos?.[i]) : await direct(source, signal)
           const copy = await compress(blob, signal, target)
           if (copy && !signal.aborted) result.set(url, copy)
         } catch {

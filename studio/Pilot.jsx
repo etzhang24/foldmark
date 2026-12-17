@@ -38,12 +38,13 @@ export function PilotBar({ title, atHome, preview, width, edit, pickTitle, examp
   </>
 }
 
-export function PilotFeedback({ downloaded, close, explore, home, retry }) {
+export function PilotFeedback({ client, downloaded, close, explore, home, retry }) {
   const [copied, set] = useState('')
   const questions = 'Where, if anywhere, did you get stuck?\n\nWhat did you expect saving the copy to do?\n\nWhat’s one website update you’d like to handle yourself?'
   return <Modal title={downloaded ? 'Check your downloads' : 'How did it go?'} close={close}>
     {downloaded && <div className="summary">
-      <b>Open Foldmark-editor.html in a browser to keep editing.</b>
+      {client ? <b>Return to your invitation, choose Open saved copy and select Foldmark-{client.slug}.html.</b>
+        : <b>Open Foldmark-editor.html in a browser to keep editing.</b>}
       <p>Nothing was published. If the download was blocked, allow it for this site or skip this step.</p>
       <Btn i="download" className="border" onClick={retry}>Download again</Btn>
     </div>}
@@ -55,7 +56,7 @@ export function PilotFeedback({ downloaded, close, explore, home, retry }) {
     }}>Copy questions</Btn>
     {copied && <p role="status">{copied}</p>}
     <div className="row end">
-      <Btn onClick={home}>Foldmark home</Btn>
+      <Btn onClick={home}>{client ? 'Back to invitation' : 'Foldmark home'}</Btn>
       <Btn className="primary" onClick={explore}>Explore the editor <I n="arrow"/></Btn>
     </div>
   </Modal>

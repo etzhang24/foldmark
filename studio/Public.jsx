@@ -90,7 +90,7 @@ function InlineText({ tag: Tag, value, set, placeholder, optional }) {
   )
 }
 
-export function Site({ site, page, day, edit, go, route, release = false, proposal = false, practiceTitle }) {
+export function Site({ site, page, day, edit, go, route, release = false, proposal = false, linksOff = false, practiceTitle }) {
   function words(tag, value, set, placeholder = 'Type here', key = '', optional = false) {
     if (!edit) return value ? React.createElement(tag, { key }, value) : null
     return (
@@ -105,7 +105,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
     )
   }
   function open(e, url) {
-    if (edit || proposal) {
+    if (linksOff || edit || proposal) {
       e.preventDefault()
       return
     }
@@ -127,7 +127,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
     return link ? (
       <a
         className={cls}
-        href={route && link.startsWith('/') ? route(link) : link}
+        href={linksOff ? undefined : route && link.startsWith('/') ? route(link) : link}
         onClick={(e) => open(e, link)}
         target={link.startsWith('http') ? '_blank' : undefined}
         rel="noopener noreferrer"
@@ -345,7 +345,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
             .filter((p) => find(site.actions, site.navAction)?.url !== p.path)
             .map((p) => (
               <a
-                href={route ? route(p.path) : safeLink(p.path, site) || undefined}
+                href={linksOff ? undefined : route ? route(p.path) : safeLink(p.path, site) || undefined}
                 key={p.id}
                 onClick={(e) => {
                   e.stopPropagation()
@@ -368,7 +368,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
           const pic = photo(s.image)
           const Tag = s.type === 'faq' ? 'details' : 'div'
           const title = practiceTitle?.id === s.id
-            ? <InlineText tag="h1" value={s.title} set={practiceTitle.set} placeholder="Homepage headline"/>
+            ? <InlineText tag={s.type === 'hero' || i === 0 ? 'h1' : 'h2'} value={s.title} set={practiceTitle.set} placeholder="Homepage headline"/>
             : words(
             s.type === 'faq' ? 'summary' : s.type === 'hero' || i === 0 ? 'h1' : 'h2',
             s.title,
