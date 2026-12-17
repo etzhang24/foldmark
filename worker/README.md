@@ -16,6 +16,14 @@ The editor manages snapshots via authenticated /api/org actions. The viewer only
 
 Stage tables are created on demand in the existing WORKSPACES database. Files are copied in the same D1 transaction as the version check. Only the last five staged versions per site are retained, including when staging is off. Neither restoring a snapshot nor disabling the viewer overwrites a shared draft. To roll back a release, restore the prior editor and reader deployments and disable the viewer. Keep all draft and snapshot tables intact.
 
+## Nonprofit-owned production
+
+The nonprofit runs a separate Cloudflare Pages project in its account. The [hosting kit](../hosting/SETUP.md) is embedded into the editor at build time with only the site ID substituted. Configure the build key in the production build environment. Use the app’s Live site dialog for pairing with the production project. No additional CSS Worker or Pages project is required per organization.
+
+Only a named, approved applicant may take initial ownership of the connection. They designate publishers by exact email. Publishing also requires active workspace membership. The reader checks the project’s public installation marker on the main Pages hostname before accepting a release and checks it again to report the deployed ID. A successful hook request alone does not establish deployment. Do not redirect the pages.dev address away from the marker. Test the site under its custom domain independently.
+
+The build-only API accepts a dedicated bearer key. It can return only the current static release for one site or the initial setup response. D1 stores a digest of the key and the deploy hook URL, which is a secret. Restrict database access, avoid request-body logging and revoke the hook in Pages when retiring a connection. Keep a backup of each release under the nonprofit’s control. Disconnection deletes the integration credentials and archives in Foldmark, leaving the deployed Pages project online.
+
 # Foldmark
 
 [Open Foldmark](https://foldmark.columbia-software-solutions.workers.dev/) to request a nonprofit website workspace from Columbia Software Solutions (CSS). Existing invitation links open the same sign-in process. A URL or an email address alone grants no editing privileges.

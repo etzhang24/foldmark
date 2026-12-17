@@ -1,6 +1,8 @@
 import {orgAction,authorizedOrg} from './orgdata.mjs'
 import {authenticate,exchange,digest} from './signin.mjs'
 import {stageAction,readStage} from './stage.mjs'
+import {handleDelivery} from './pages.mjs'
+import {readDelivery} from './delivery.mjs'
 import {approvedRead} from './reader.mjs'
 
 const studio='https://foldmark.columbia-software-solutions.workers.dev'
@@ -39,7 +41,8 @@ export default {
     const endpoint=new URL(request.url)
     const preview=endpoint.pathname==='/api/preview'
     const origin=preview?viewer:studio
-    const allowed=request.headers.get('Origin')===origin
+    const build=endpoint.pathname==='/api/site-build'
+    const allowed=!build && request.headers.get('Origin')===origin
     const headers={
       'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
       'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; sandbox",
@@ -50,6 +53,18 @@ export default {
     const json=(obj,status=200)=>Response.json(obj,{status,headers})
     const fail=(status,error)=>json({error},status)
     const expired=()=>fail(401,'Please sign in again to use Foldmark.')
+    if(build&&!endpoint.search){
+      // Non-browser builds have a dedicated read-only secret. It cannot be
+      // used to authenticate an editor or retrieve a draft or staging link.
+      const key=/^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('authorization')||'')?.[1]
+      if(request.method!=='POST'||request.headers.has('origin')||!key||
+        !/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))return fail(403,'Build not authorized.')
+      if(!limit('build:'+request.headers.get('CF-Connecting-IP'),60))return fail(429,'Try again shortly.')
+      const data=await readJSON(request,256)
+      if(!env.WORKSPACES || !data)return fail(400,'Check the build configuration.')
+      try{return json(await readDelivery(env.WORKSPACES,data.id,key))}
+      catch{return fail(403,'Check the build key and workspace connection.')}
+    }
     if(!['/api/org','/api/read','/api/preview'].includes(endpoint.pathname)||endpoint.search)return fail(404,'Not found.')
     if(!allowed)return fail(403,'Open Foldmark to continue.')
     if(request.method==='OPTIONS')return new Response(null,{status:204,headers})
@@ -95,6 +110,12 @@ export default {
         return json({ok:true})
       }
       if(data.action==='apply'&&!limit('apply:'+email,6))return busy()
+      if(typeof data.action==='string' && data.action.startsWith('delivery')){
+        if(!limit('publish:'+email,45))return busy()
+        if(['deliveryPublish','deliveryRetry','deliveryRollback'].includes(data.action)&&
+           !limit('build-request:'+email,6))return busy()
+        return json(await handleDelivery(db,email,data))
+      }
       if(typeof data.action==='string' && data.action.startsWith('stage')){
         const key=await digest(request.headers.get('authorization').slice(7))
         if(['stagePublish','stageGuest','stagePass'].includes(data.action) && !limit('stage:'+email,30))return busy()
