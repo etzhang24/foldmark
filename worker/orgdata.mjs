@@ -46,7 +46,7 @@ function identity(email) {
 }
 // Extra guardrails, not proof of a work domain. CSS must confirm exclusive
 // control before approving any domain. Individual approval is always possible.
-const shared = /^(?:(?:gmail|googlemail|outlook|hotmail|live|yahoo|ymail|msn|icloud|me|mac|aol|gmx|mail|protonmail|proton|pm|fastmail|hey|zoho|yandex|qq|163|126|tuta|tutanota|comcast|verizon|att|sbcglobal|cox|earthlink|mailinator|duck|relay\.firefox|privaterelay\.appleid)\.[a-z.]+|(?:gov|edu|org|com|net|co)\.[a-z]{2})$/
+const shared = /^(?:[^.]+\.(?:edu|(?:edu|ac)\.[a-z]{2})|(?:gmail|googlemail|outlook|hotmail|live|yahoo|ymail|msn|icloud|me|mac|aol|gmx|mail|protonmail|proton|pm|fastmail|hey|zoho|yandex|qq|163|126|tuta|tutanota|comcast|verizon|att|sbcglobal|cox|earthlink|mailinator|duck|relay\.firefox|privaterelay\.appleid)\.[a-z.]+|(?:gov|edu|org|com|net|co)\.[a-z]{2})$/
 function homepage(raw) {
   if (typeof raw !== 'string' || raw.length > 280) invalid()
   const name = raw.trim().replace(/^https?:\/\//i,'').replace(/\/$/,'').toLowerCase()
@@ -184,7 +184,7 @@ export async function orgAction(db,email,isAdmin,action,data={}) {
         db.prepare(sites + ' GROUP BY s.id ORDER BY s.name').bind(email,domain(email)),
         db.prepare('SELECT '+fields+' FROM fmorg_requests WHERE email=? ORDER BY createdAt DESC').bind(email),
       ])
-      return {email,admin:isAdmin === true,organizations:orgs.results,requests:requests.results}
+      return {email,admin:isAdmin === true,canShare:!shared.test(domain(email)),organizations:orgs.results,requests:requests.results}
     }
     case 'applications': {
       const [list] = await db.batch([db.prepare('SELECT '+fields+',email,note FROM fmorg_requests ORDER BY createdAt DESC')])
