@@ -23,6 +23,11 @@ const result = await build({
   target: 'es2022',
   legalComments: 'inline',
   loader: { '.css': 'text', '.svg': 'dataurl', '.woff2': 'dataurl' },
+  plugins: [{name:'hosting-kit',setup(builder){
+    builder.onLoad({filter:/[\\/]hosting[\\/](build\.mjs|SETUP\.md|package\.json)$/},async file=>{
+      if(file.suffix==='?text')return {contents:await readFile(file.path,'utf8'),loader:'text'}
+    })
+  }}],
   define: {
     FOLDMARK_FONT_LICENSES: JSON.stringify(notices.slice(0, 2).join('\n')),
     'process.env.NODE_ENV': '"production"',

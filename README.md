@@ -24,7 +24,20 @@ Your original website stays unchanged. Check the phone preview and **Review** be
 3. For an outside reviewer, expand **Guest access** and confirm **Create 7-day link**. Anyone with that link can view this version without signing in. Copy it now, since only its hash is kept. Replace or revoke it at any time.
 4. Keep editing and saving for the team. When ready, choose **Update staging**. **Version history** lets you restore one of the five latest staging snapshots without overwriting your draft. Updating, restoring, or turning off staging invalidates the guest link. Already downloaded copies cannot be recalled.
 
-The preview shows imported pages only. It disables outside links, scripts, forms and payment actions. Some images, fonts and styles still load from the original host. Going live is a separate export and hosting step.
+The preview shows imported pages only. It disables outside links, scripts, forms and payment actions. Some images, fonts and styles still load from the original host. Going live requires a separate action from a designated publisher.
+
+## Publish to hosting your nonprofit owns
+
+Your organization keeps the domain, private GitHub repository and Cloudflare Pages account. CSS maintains the editor and private staging. Once connected, your staff can publish without asking CSS to review each change.
+
+1. Have the person whose application was approved open **Live site → Download setup kit**. The kit is specific to your workspace and contains [setup instructions](hosting/SETUP.md). A website administrator can help with the one-time setup. Use a new project so your current site keeps running.
+2. The administrator connects the private repository to Pages, sets the build key in production and checks the setup page. Enter the project address, production deploy hook and selected publisher emails in Foldmark. Each publisher must already have workspace access. Keep the build key and hook private.
+3. Use **Staging** for review. From **Live site**, prepare the version, download a backup and check what will be included. The release contains only the staged pages. Any later draft edits stay private. The upload limit is 9 MB compressed.
+4. Confirm the destination and choose **Publish to live site**. This requests a public build. Use **Refresh status** until Pages confirms that exact release. If necessary, retry the build or restore the previous release. Verify the public address before attaching the nonprofit’s domain in Pages. Domain configuration is a one-time task for the domain owner.
+
+This workflow publishes static sites. Check every link, make local copies of critical external files and use working hosted donation and signup links. If the site needs embedded forms, logins, payment scripts, a CMS backend or unimported pages, keep the existing host active until those needs are covered. Foldmark does not update an existing WordPress, Squarespace or other CMS installation in place.
+
+The deployed site continues to run independently if Foldmark is unavailable. The GitHub repository contains the build kit. Store each release ZIP and editable copy with your nonprofit as well. The kit can rebuild from a ZIP without Foldmark or a key.
 
 ## CSS review
 
