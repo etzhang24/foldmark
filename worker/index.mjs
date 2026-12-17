@@ -142,7 +142,8 @@ function pictures(input) {
     invalid()
   const summary = JSON.stringify({ pass, final, issues, history })
   if (encoder.encode(summary).length > 12000) invalid()
-  const parts = [{ type: 'text', text: summary }]
+  const parts = []
+  parts.push({ type: 'text', text: summary })
   for (const [label, url] of [['Desktop', desktop], ['Phone', phone]]) {
     const prefix = 'data:image/jpeg;base64,'
     if (typeof url !== 'string' || url.length > 620000 || !url.startsWith(prefix)) invalid()
