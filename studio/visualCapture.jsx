@@ -83,6 +83,19 @@ function measure(root, width) {
         add(section, key + ' extends past its available width')
       const text = el.querySelector('p,h1,h2,h3,a')
       if (text) {
+        // A wrapped word can look broken even with no horizontal overflow.
+        if (text.matches('h1,h2,h3') && text.firstChild?.nodeType===3) {
+          const node = text.firstChild
+          const range = document.createRange()
+          for (const token of node.data.slice(0,420).matchAll(/[a-zA-ZÀ-ÿ]{5,}/gu)) {
+            range.setStart(node, token.index)
+            range.setEnd(node, token.index+token[0].length)
+            if (range.getClientRects().length>1) {
+              add(section, key + ' splits a word across lines')
+              break
+            }
+          }
+        }
         const size = parseFloat(getComputedStyle(text).fontSize)
         if (size < 12 || (text.matches('h1,h2') && size < 18))
           add(section, key + ' is hard to read at ' + Math.round(size) + ' px')

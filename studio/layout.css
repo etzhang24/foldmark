@@ -270,3 +270,19 @@
     order: 1;
   }
 }
+
+/* Long introductions should leave room for a complete word beside the photo.
+   User-selected type multipliers remain in effect on both devices. */
+.publicSite .hero.longIntro .plane .piece h1 {
+  text-wrap: balance;
+  font-size: calc(6.3cqw * var(--scale) * var(--sf));
+}
+.publicSite .hero.longIntro .plane.withPic .piece h1 {
+  font-size: calc(5.25cqw * var(--scale) * var(--sf));
+}
+@container (max-width:640px) {
+  .publicSite .hero.longIntro .plane .piece h1,
+  .publicSite .hero.longIntro .plane.withPic .piece h1 {
+    font-size: calc(10cqw * var(--scale) * var(--sf));
+  }
+}

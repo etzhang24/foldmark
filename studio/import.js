@@ -70,6 +70,16 @@ function parseHTML(html) {
   return root
 }
 
+// Saved exports often have no path information beyond a local filename.
+// A canonical address is used for links only. Never fetch it or its assets.
+export function originalAddress(value) {
+  if (!/^https:\/\//i.test(value || '')) return ''
+  const url = urlOf(value)
+  if (!url || url.username || url.password || url.port ||
+      !url.hostname.includes('.') || /(^[\d.]+$|\.(local|internal|localhost|invalid|arpa|lan)$)/i.test(url.hostname))
+    return ''
+  return safeLink(url.origin+url.pathname)
+}
 function documentInfo(root, base, name = '') {
   const meta = (key) =>
     text(
@@ -80,6 +90,8 @@ function documentInfo(root, base, name = '') {
   // Animated headings often pair accessible text with a decorative duplicate.
   root.querySelectorAll('h1 [aria-hidden=true],h2 [aria-hidden=true]').forEach(el => el.remove())
   const title = content(root.querySelector('title'))
+  const published = root.querySelector('link[rel=canonical]')?.getAttribute('href') || meta('og:url')
+  const original = originalAddress(published)
   const site =
     meta('og:site_name') ||
     content(root.querySelector('[rel=home], .site-title, .brand')) ||
@@ -93,6 +105,7 @@ function documentInfo(root, base, name = '') {
   return {
     root,
     base,
+    original,
     site,
     name: heading,
     description: meta('description') || meta('og:description'),
@@ -294,8 +307,15 @@ function toolsFor(site, doc, paths, photos, budget, page) {
   function action(label, href) {
     if (!href || href === '#') return ''
     if (/^tel:/i.test(href)) href = href.replace(/\s+/g, '')
-    const url = urlOf(href, doc.base)
+    let url = urlOf(href, doc.base)
     const path = url && paths.get(url.origin + url.pathname.replace(/\/$/, '') + url.search)
+    if (!path && doc.original && url?.origin===urlOf(local).origin && !href.startsWith('#')) {
+      const resolved = urlOf(href, doc.original)
+      if (resolved?.origin===urlOf(doc.original).origin) {
+        url = resolved
+        hint(site,'Links to pages outside this copy still use the original website at ' + url.origin + '.')
+      }
+    }
     // Resolve these after all pages have been built. Never paste untrusted
     // markup IDs into the editor DOM or make up links for missing targets.
     if (path && url.hash && !paths.fragments?.get(path)?.has(decode(url.hash.slice(1)))) return ''

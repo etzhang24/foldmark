@@ -314,7 +314,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
     >
       {!edit && <a href="#foldmark-content" className="skipContent">Skip to content</a>}
       <header
-        className="sitehead" 
+        className="sitehead"
         onClick={
           edit
             ? (e) => {
@@ -394,6 +394,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
               hidden={off}
               className={[
                 'band',
+                s.type==='hero' && (s.title.length>42 || /\S{11}/.test(s.title)) ? 'longIntro' : '',
                 s.boxes?.length && s.boxes.every(b=>b.type==='button') && !pic ? 'linkGroup' : '',
                 s.type,
                 s.tone,
