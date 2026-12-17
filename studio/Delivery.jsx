@@ -214,7 +214,7 @@ function Launch({id,status,code,deployUrl,busy,run,confirm,cancel}){
       {!code && <Btn className="border" disabled={!!busy} onClick={()=>confirm('deliveryStart')}>Get a new setup code</Btn>}
       {status.expires && <small>Finish connecting by {new Date(status.expires).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.</small>}
       <h3>2. Set up hosting in Cloudflare</h3>
-      <p>Choose your organization’s Cloudflare account and GitHub owner. Create a new Worker and a separate D1 database for this site. Paste your code into <code>FOLDMARK_CODE</code>. Choose <strong>Deploy</strong>.</p>
+      <p>Use your organization’s accounts. Select <strong>Create private Git repository</strong>, name your project and leave the D1 database set to <strong>Create new</strong>. Paste your code into <code>FOLDMARK_CODE</code> and choose <strong>Deploy</strong>.</p>
       <a className="btn primary" href={deploymentURL(deployUrl)} target="_blank" rel="noopener noreferrer">Open Cloudflare ↗</a>
       <p className="fmLaunchVisit">When deployment finishes, <strong>visit the new website</strong> once. Then come back here.</p>
     </>}
