@@ -178,24 +178,36 @@ async function renderPage(browser, url) {
     timer = setTimeout(() => reject(new Problem(504, 'Rendering timed out. Try importing the standard page.')), 24000)
   })
   const render = async () => {
+    // Keep to the documented /content parameters. Complex interception
+    // patterns can fail validation before browser navigation begins.
     const response = await browser.quickAction('content', {
       url,
-      gotoOptions: { waitUntil: 'networkidle2', timeout: 14000 },
-      rejectResourceTypes: ['media'],
-      allowRequestPattern: ['^https://(?:[a-z0-9-]+\\.)+[a-z][a-z0-9-]+/'],
-      rejectRequestPattern: ['^https://[^/]+\\.(?:local|internal|localhost|lan|home|intranet|corp|private|arpa|invalid|test|example|onion)/'],
+      gotoOptions: { waitUntil: 'networkidle2' },
     })
-    if (!response.ok) {
-      await discard(response)
-      throw new Problem(response.status === 429 ? 429 : 502,
-        'The browser couldn’t render this page. Try importing the standard page.')
+    function failed(status) {
+      const code = Number.isInteger(status) && status >= 400 && status <= 599 ? status : 502
+      throw new Problem(code, 'The browser couldn’t render this page (HTTP ' + code +
+        '). Try importing the standard page.')
     }
-    const bytes = await readBytes(response, 2 * maxHTML + 8192, tooBig)
-    let html = new TextDecoder().decode(bytes)
-    if (/^\s*[{"]/.test(html)) {
-      let parsed
-      try { parsed = JSON.parse(html) } catch { unreadable() }
-      html = typeof parsed === 'string' ? parsed : parsed.success !== false && parsed.result
+    // Workers normally return a Response containing JSON {success,result,meta}.
+    // Some implementations provide raw HTML or the already-decoded envelope.
+    let html = response
+    if (typeof response?.ok === 'boolean') {
+      if (!response.ok) {
+        await discard(response)
+        failed(response.status)
+      }
+      const bytes = await readBytes(response, 2 * maxHTML + 8192, tooBig)
+      html = new TextDecoder().decode(bytes)
+      if (/^\s*[{"]/.test(html)) {
+        try { html = JSON.parse(html) } catch { unreadable() }
+      }
+    }
+    if (html && typeof html === 'object') {
+      if (html.success === false) failed(html.meta?.status)
+      if (html.meta?.status >= 400) failed(html.meta.status)
+      if (html.meta?.finalUrl) url = address(html.meta.finalUrl, url).href
+      html = html.result
     }
     if (typeof html !== 'string' || !html.includes('<') || html.includes('\0')) unreadable()
     if (encoder.encode(html).length > maxHTML) tooBig()
