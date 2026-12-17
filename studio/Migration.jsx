@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Field, Btn, Check, Picture } from './ui.jsx'
 import { safeLink } from './release.js'
 import { reviewTasks, migrationIssues, calendarMatch, linkCalendars } from './Migration.js'
-import { resolveImport } from './import.js'
+import { calendarSuggestion, resolveImport } from './import.js'
 import styles from './Migration.css'
 
 const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
@@ -132,18 +132,20 @@ function Resolve({ item, issue, site, change, pending }) {
   const [sid, setSection] = useState(item.sectionId)
   const section = sections.find((s) => s.id === sid) || sections[0]
   const [label, setLabel] = useState(item.label)
-  const [url, setURL] = useState('')
+  const calendar = item.kind==='Embed' && item.calendar && calendarSuggestion(item.calendar)
+  const [url, setURL] = useState(calendar || '')
+  const [replacing, replace] = useState(false)
   const [body, setBody] = useState()
   const [image, setImage] = useState('')
   const [verified, check] = useState(false)
   const [also, include] = useState(false)
   const [omitting, omit] = useState(false)
   const [error, report] = useState('')
-  const link = safeLink(action?.url || url, site)
+  const link = safeLink(replacing ? url : action?.url || url, site)
   // A shared action already has one verification flag. Separate actions may
   // only share a test when the reviewer explicitly chooses the exact same URL.
   const matches =
-    action && link.startsWith('https://')
+    action && !replacing && link.startsWith('https://')
       ? pending.filter(
           (row) =>
             row.issue.actionId &&
@@ -160,6 +162,7 @@ function Resolve({ item, issue, site, change, pending }) {
     : verified &&
       link &&
       !self &&
+      (!replacing || (link.startsWith('https://') && link!==action?.url)) &&
       (action || label.trim()) &&
       (!form || link.startsWith('https://'))
   function apply() {
@@ -171,7 +174,8 @@ function Resolve({ item, issue, site, change, pending }) {
           body,
           image,
           alt: label,
-          url: action?.url || url,
+          url: replacing ? url : action?.url || url,
+          replaceFrom: replacing ? action.url : undefined,
           verified,
           omit: omitting,
         })
@@ -188,14 +192,27 @@ function Resolve({ item, issue, site, change, pending }) {
   return (
     <div className="migration-fix">
       {action ? (
-        <p>
-          Open the link and check the destination before confirming.
-          {shared > 1 && ' This button is shared across ' + shared + ' checks.'}
-        </p>
+        <>
+          <p>Open the link and check the destination before confirming.
+            {shared > 1 && ' This button is shared across ' + shared + ' checks.'}</p>
+          <Btn className="border" onClick={()=>{
+            replace(!replacing)
+            setURL('')
+            check(false)
+            include(false)
+            report('')
+          }}>{replacing ? 'Keep current link' : 'Replace link'}</Btn>
+          {replacing && <>
+            <p>This changes every use of this button in your draft. Test the new address first.</p>
+            <Field label="New destination" placeholder="https://…" value={url}
+              set={newLink=>{setURL(newLink);check(false)}} />
+          </>}
+        </>
       ) : (
         <>
           <p>
-            {form
+            {calendar ? 'We found a Google Calendar. Test the link below and verify it is public. Connecting it adds a button in place of the embedded calendar.' :
+            form
               ? 'Forms need a new connection. Use the public link for visitors from your signup service.'
               : photo
                 ? 'Upload a local image or leave it out.'
@@ -251,7 +268,9 @@ function Resolve({ item, issue, site, change, pending }) {
               Test link ↗ <span>{link}</span>
             </a>
           )}
-          {self ? (
+          {replacing && url && !link.startsWith('https://') ? (
+            <p className="warn">Use a public HTTPS address.</p>
+          ) : self ? (
             <p className="warn">
               This returns visitors to the same page. Choose a different destination.
             </p>
@@ -297,7 +316,7 @@ function Resolve({ item, issue, site, change, pending }) {
           {omitting
             ? 'Confirm omission'
             : action
-              ? 'Confirm link'
+              ? replacing ? 'Replace and confirm' : 'Confirm link'
               : photo
                 ? 'Add photo'
                 : 'Connect button'}

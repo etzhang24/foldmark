@@ -150,6 +150,19 @@ const readable = (el) => {
 
 // Take an inventory before simplifying the page. Compare elements by identity
 // rather than URL so that dropping one of two placements remains detectable.
+export function calendarSuggestion(input) {
+  const calendar = urlOf(input)
+  if (calendar?.origin!=='https://calendar.google.com' || calendar.pathname!=='/calendar/embed' ||
+      calendar.username || calendar.password || calendar.hash || calendar.searchParams.getAll('src').length!==1) return ''
+  const src = calendar.searchParams.get('src')
+  if (!/^[a-z0-9_-]{10,160}@group\.calendar\.google\.com$/i.test(src)) return ''
+  const link = new URL('https://calendar.google.com/calendar/embed')
+  link.searchParams.set('src',src)
+  const zone = calendar.searchParams.get('ctz')
+  if (zone && /^[A-Za-z_]+\/[A-Za-z_]+$/.test(zone)) link.searchParams.set('ctz',zone)
+  return link.href
+}
+
 function inventory(site, doc, page) {
   const { root } = doc
   const url = urlOf(doc.base)
@@ -174,6 +187,10 @@ function inventory(site, doc, page) {
       fail('This import needs more than 5,000 checks. Try a smaller group of pages.')
     const item = { id: uid(), pageId: page.id, kind, label: clipped(label || kind, 180) }
     if (actionId) item.actionId = actionId
+    if (kind==='Embed' && el.matches('iframe')) {
+      const suggestion = calendarSuggestion(el.getAttribute('src'))
+      if (suggestion) item.calendar = suggestion
+    }
     pending.push({ item, el })
   }
   root
@@ -818,6 +835,7 @@ async function publicSite(entries, options) {
   if (!options.photos) return assemble(docs)
   const placements = new Map()
   const urls = new Set()
+  const capacity = docs.length > 1 && !entries[0].relay ? 120 : 70
   // Preserve route order but give staff portraits priority over archive
   // thumbnails and repeated banners when the project reaches its limit.
   const isTeam = (doc) => /(?:^|[-_ /])(staff|team|people|leadership)(?:$|[-_ ./])/i.test(
@@ -830,7 +848,7 @@ async function publicSite(entries, options) {
       const url =
         publicPhotoURL(el.getAttribute('data-src'), base) ||
         publicPhotoURL(el.getAttribute('src'), base)
-      if (!url || (urls.size >= 70 && !urls.has(url))) continue
+      if (!url || (urls.size >= capacity && !urls.has(url))) continue
       urls.add(url)
       placements.set(el, url)
     }
@@ -839,7 +857,7 @@ async function publicSite(entries, options) {
   if (urls.size) {
     const page = new URL(docs[0].base)
     page.search = page.hash = ''
-    const files = await copyPublicPhotos([...urls], page.href, entries[0].relay, options.progress)
+    const files = await copyPublicPhotos([...urls], page.href, entries[0].relay, options.progress, placements.size)
     // Repeated placements consume shared project space, even when fetched once.
     let remaining = 4_600_000
     for (const [el, url] of placements) {
@@ -1159,6 +1177,16 @@ export function resolveImport(site, id, fix) {
   const section = owner || block('text')
   if (issue.actionId) {
     const action = site.actions.find((a) => a.id === issue.actionId)
+    // Replacing a destination is explicit and applies to all uses of the same
+    // action. Reject a stale review, an unverified link or a protocol downgrade.
+    if (fix.replaceFrom !== undefined) {
+      const updated = safeLink(fix.url, site)
+      if (action.url!==fix.replaceFrom || !fix.verified || !updated.startsWith('https://'))
+        fail('Enter and test the new HTTPS destination before replacing this link.')
+      action.url = updated
+      action.checked = true
+      return
+    }
     const dest = safeLink(action.url, site)
     if (
       !fix.verified ||

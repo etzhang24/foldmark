@@ -64,7 +64,7 @@ function received(value) {
   return new Blob([bytes], { type: match[1] })
 }
 
-async function compress(blob, signal) {
+async function compress(blob, signal, target) {
   if (!blob?.size || signal.aborted) return
   const header = await blob.slice(0, 12).arrayBuffer()
   const bytes = String.fromCharCode(...new Uint8Array(header))
@@ -77,14 +77,15 @@ async function compress(blob, signal) {
     // Store pixels, never source markup, EXIF metadata or a live image URL.
     const canvas = document.createElement('canvas')
     const ctx = canvas.getContext('2d')
-    for (const edge of [960, 640, 400, 240]) {
+    const edges = target < 80_000 ? [960, 640, 480, 360, 240, 160, 96] : [960, 640, 400, 240]
+    for (const edge of edges) {
       const scale = Math.min(1, edge / Math.max(img.width, img.height))
       canvas.width = Math.max(1, Math.round(img.width * scale))
       canvas.height = Math.max(1, Math.round(img.height * scale))
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
       const output = canvas.toDataURL('image/webp', 0.8)
       // Browsers without a WebP encoder may return PNG.
-      if (output.length <= 80_000 && /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(output))
+      if (output.length <= target && /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(output))
         return output
     }
   } finally {
@@ -92,13 +93,19 @@ async function compress(blob, signal) {
   }
 }
 
-export async function copyPublicPhotos(urls, page, relay, progress) {
+export async function copyPublicPhotos(urls, page, relay, progress, placementsCount = 0) {
   const result = new Map()
+  const large = !relay && placementsCount > 70
+  const limit = large ? 120 : 70
+  // Each placement stores a data URL, even when several use the same file.
+  const target = placementsCount > 0
+    ? Math.min(80_000, Math.floor(4_550_000 / placementsCount))
+    : 80_000
   const queue = new Set()
   for (const src of urls) {
     const url = publicPhotoURL(src, page)
     if (url) queue.add(url)
-    if (queue.size === 70) break
+    if (queue.size === limit) break
   }
   if (!queue.size) return result
   const pending = [...queue]
@@ -122,7 +129,7 @@ export async function copyPublicPhotos(urls, page, relay, progress) {
         if (signal.aborted) return
         try {
           const blob = relay ? received(response?.photos?.[i]) : await direct(url, signal)
-          const copy = await compress(blob, signal)
+          const copy = await compress(blob, signal, target)
           if (copy && !signal.aborted) result.set(url, copy)
         } catch {
           // The import report flags any placement left without a photo.
@@ -136,10 +143,11 @@ export async function copyPublicPhotos(urls, page, relay, progress) {
     timer = setTimeout(() => {
       controller.abort()
       resolve()
-    }, 20_000)
+    }, large ? 35_000 : 20_000)
   })
   try {
-    await Promise.race([Promise.all(Array.from({ length: relay ? 2 : 3 }, run)), deadline])
+    const workers = relay ? 2 : large ? 4 : 3
+    await Promise.race([Promise.all(Array.from({ length: workers }, run)), deadline])
   } finally {
     clearTimeout(timer)
   }

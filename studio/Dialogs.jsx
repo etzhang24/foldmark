@@ -133,7 +133,7 @@ export function Imports({ close, replace, api, status }) {
                 autoCapitalize="none" autoCorrect="off" inputMode="url"/>
               <Check value={photos} set={includePhotos}>Copy photos from this website</Check>
               <button type="submit" disabled={!value.trim()} className="btn primary full">Read website</button>
-              <p className="hint">Choose other pages after we read this one. We can copy up to 70 images hosted on the same website.</p>
+              <p className="hint">Choose other pages after we read this one. We can copy up to 70 images, or 120 on supported multi-page sites.</p>
             </form>
             {busy && <p role="status">{progress || 'Reading pages…'}</p>}
             {error && <p className="warn" role="alert">{error}</p>}

@@ -30,6 +30,7 @@ export const migrationSchema = z.object({
         sectionId: key.optional(),
         recordId: key.optional(),
         actionId: key.optional(),
+        calendar: z.string().max(512).optional(),
         omitted: z.boolean().optional(),
       }),
     )
