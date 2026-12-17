@@ -31,7 +31,7 @@ function fixture(t) {
           'X-Foldmark': 'studio',
           'CF-Connecting-IP': ip,
           'Content-Type': 'application/json',
-          ...(name === 'cloud' && { 'X-Team-Code': testCode }),
+          ...((name === 'cloud' || name === 'import') && { 'X-Team-Code': testCode }),
           ...headers,
         },
         body: name === 'status' ? undefined : JSON.stringify(input),
@@ -247,6 +247,35 @@ test('Chunked Unicode uploads round-trip, competing uploads cannot replace data,
     400,
   )
   assert.equal(count(), 1)
+})
+
+test('Legacy imports authenticate before reading a page or photo request', async (t) => {
+  const { env } = fixture(t)
+  const url = 'https://columbiasoftwaresolutions.com/'
+  const outbound = t.mock.method(globalThis, 'fetch', async () => Response.json({}))
+  for (const body of [{ url }, { url, photos: [url + 'logo.png'] }]) {
+    for (const [code, bindings, expected] of [
+      [null, env, 401],
+      ['wrong-code', env, 401],
+      [testCode, {}, 503],
+    ]) {
+      const req = new Request('https://api.example/api/import', {
+        method: 'POST',
+        headers: {
+          Origin: origin,
+          'X-Foldmark': 'studio',
+          'Content-Type': 'application/json',
+          ...(code && { 'X-Team-Code': code }),
+        },
+        body: JSON.stringify(body),
+      })
+      const response = await worker.fetch(req, bindings)
+      assert.equal(response.status, expected)
+      assert.equal(req.bodyUsed, false)
+      assert.ok(!(await response.text()).includes(testCode))
+    }
+  }
+  assert.equal(outbound.mock.callCount(), 0)
 })
 
 test('Import fallback only requests configured HTTPS pages and validates every redirect and content type', async (t) => {

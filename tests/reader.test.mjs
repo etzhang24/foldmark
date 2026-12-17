@@ -17,7 +17,7 @@ const redirect = (url, status = 302) => new Response('moved', { status, headers:
 
 // Each fixture starts a fresh isolate. No test reaches the Internet.
 async function fixture(t, respond = () => ok()) {
-  const worker = (await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64') + '#' + ++serial)).default
+  const worker = (await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64') + '#' + ++serial)).approvedRead
   const calls = []
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     calls.push({ url, init })
@@ -36,7 +36,7 @@ async function fixture(t, respond = () => ok()) {
       },
       body: method === 'POST' ? options.body ?? JSON.stringify(data) : undefined,
     })
-    const response = await worker.fetch(req, options.env)
+    const response = await worker(req, options.env || {}, 'public.org')
     const content = response.status !== 204 ? await response.json() : null
     assert.equal(response.status, expected, content?.error || 'unexpected response')
     assert.equal(response.headers.get('Cache-Control'), 'no-store')
@@ -192,18 +192,19 @@ test('Reader limits requests per caller and honors a configured Cloudflare rate 
   assert.equal(calls.length, 46)
 })
 
-test('Browser rendering is opt-in, checks the final public page first and accepts raw or enveloped HTML', async t => {
+test('Browser rendering is opt-in, requires a confirmed final page and rejects raw HTML', async t => {
   const { send, calls } = await fixture(t, url => url === site ? redirect('/about') : ok())
   const renders = []
   const env = { BROWSER: { async quickAction(...args) {
     renders.push(args)
-    return renders.length === 1 ? ok(html) : Response.json({ success: true, result: html })
+    return renders.length === 1 ? ok(html) : Response.json({ success: true, result: html, meta:{finalUrl:site+'about'} })
   } } }
   await send({ url: site, render: true }, 503)
   assert.equal(calls.length, 0)
   await send({ url: site }, 200, { env })
   assert.equal(renders.length, 0)
-  for (let i = 0; i < 2; i++) {
+  await send({url:site,render:true},422,{env})
+  {
     const data = await send({ url: site, render: true }, 200, { env })
     assert.deepEqual(data, { url: site + 'about', rendered: true, html })
     const [name, options] = renders.at(-1)
@@ -222,7 +223,7 @@ test('Render errors and oversized snapshots are rejected, with a tighter budget 
     if (++count === 1) return Response.json({ success: false, errors: ['private-value'] })
     if (count === 2) return new Response('private-value', { status: 500 })
     if (count === 3) return ok('<p>' + 'x'.repeat(4_000_001))
-    return ok()
+    return Response.json({success:true,result:html,meta:{finalUrl:site}})
   } } }
   const body = { url: site, render: true }
   for (const status of [502, 500, 413, 429]) await send(body, status, { env })
