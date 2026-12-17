@@ -1,38 +1,31 @@
 # Foldmark
 
-[Open Foldmark](https://foldmark.columbia-software-solutions.workers.dev/) to edit a copy of a public website. Columbia Software Solutions hosts the editor. Importing, editing and exporting leave the original site untouched.
+[Open Foldmark](https://foldmark.columbia-software-solutions.workers.dev/) to request a nonprofit website workspace from Columbia Software Solutions (CSS). Existing invitation links open the same sign-in process. A URL or an email address alone grants no editing privileges.
 
-## Import a website
+## Request access
 
-1. Paste a public address you’re authorized to edit and choose **Import website**. Start with the homepage if you want it to become the first page in your export.
-2. Click text to type, or select a photo to replace it. Drag the blue handle to move an element and its corner to resize it. **Find** locates text, links and pictures, even when another element covers them. **Add** inserts a heading, paragraph, button or photo.
-3. Open **Pages**, select additional links from the same site and import them. Repeat as you discover more pages. A project holds up to 24 pages, subject to size limits.
-4. In **Preview**, check desktop, tablet and phone layouts. **Before edits** shows the first saved version. **Review → Compare with original** opens the source website so you can check the layout, fonts and media yourself.
-5. Choose **Export → Download editable copy** to keep an HTML project. Use **Open saved copy** to resume it. Drafts also save in this browser profile, where other users of the profile can see them. Use public information only.
+1. Choose **Continue with email**. Verify your address with the one-time code Cloudflare sends to your inbox. Google Workspace, Microsoft and other email providers can receive the code.
+2. Enter your nonprofit’s name and public homepage. You may request access for everyone on a staff-only email domain. Use individual requests for shared providers, volunteers or domains that include people outside your team.
+3. CSS checks your connection to the website and reviews the request. Sign in again to check its status. No DNS change is required. This release does not send decision emails.
+4. Once approved, **Open workspace** loads your team’s last save or imports your approved homepage. Staff on an approved domain automatically see their site after verifying their own email.
 
-**Download website ZIP** creates a static site for a separate host. Included pages link to each other. Some styles, fonts and images still depend on the original servers. Check the ZIP’s README and test on a staging host before publishing. The editor disables submissions, payments and source scripts. Reconnect live services and check interactive menus, embedded widgets and links separately.
+## Update the shared draft
 
-Foldmark keeps the page’s HTML structure and styles where possible. A blocked site or missing resource can change the result. For dynamic sites, try **Render JavaScript first for dynamic pages**. **Review → Render page again** replaces the current page with a fresh capture. If access fails, enter the original address and choose **Open saved copy** to import a public page saved as HTML.
+Click text to type, or select a photo to replace it. Drag the blue handle to move an element and its corner to resize it. **Find** locates elements by their wording. **Add** inserts a heading, paragraph, button or photo. **Pages** imports other pages on the same approved host. The bare address and its www alias are treated as one site. Other subdomains require their own approval. Keep projects below 24 pages and 12 MB of saved data.
 
-### Organization invitations
+Choose **Save for team** to commit the draft, then **Home** to return to the workspace list. Other staff can reopen the saved version. A conflicting save is rejected. Download your local edits before reopening a newer team version. **Export** offers an editable HTML backup, a way to reopen that backup for the same website, and a static ZIP. Treat downloaded files as copies outside Foldmark’s access controls. Old browser-only drafts remain on their original device and are never auto-uploaded.
 
-Each link fills in the organization’s address. Choose **Import homepage**, **Edit heading**, then **Preview on phone**. Use **Edit** to revise or **Download editable copy** to save. Return to the same invitation to reopen the file or resume the browser draft. **Earlier drafts** opens the previous section-based workflow.
+Your original website stays unchanged. Check the phone preview and **Review** before exporting. Some styles, fonts and images still depend on the original servers. Source scripts, submissions and payments are inactive. Reconnect live services on a staging host before publishing. Only upload information authorized for sharing with your organization.
 
-| Organization | Source | First edit |
-| --- | --- | --- |
-| [StreetSquash](https://foldmark.columbia-software-solutions.workers.dev/?site=streetsquash) | [CSS redesign](https://streetsquash.pages.dev/) | Our Mission |
-| [Hour Children](https://foldmark.columbia-software-solutions.workers.dev/?site=hour-children) | [Public site](https://hourchildren.org/) | Community Programming |
-| [The Animation Project](https://foldmark.columbia-software-solutions.workers.dev/?site=the-animation-project) | [Public site](https://www.theanimationproject.org/) | Our Programs |
+## CSS review
 
-### Deploy the reader
+Sign in as a designated reviewer to see pending applications. Verify that the requester is authorized for the exact address, independently of their note. Confirm that only trusted staff receive addresses on the proposed email domain before granting team access. If in doubt, limit approval to the individual. Approval for an existing site gives access to its existing shared draft. Pause or restore each grant separately. A person may still qualify through another approved grant. Review authority alone does not grant access to team drafts.
 
-Build the hosted editor with `npm run build:pages` and deploy `pages-dist`. Deploy `worker/reader.mjs` separately as the Cloudflare Worker `foldmark-reader`. Match its allowed studio origin to the editor and set the reader URL in `studio/layoutProject.js`. Use deployed Workers for public URL reads because the reader relies on Cloudflare’s outbound IP checks. Keep the endpoint off local development servers.
+See [Worker setup](worker/README.md) for deployment and access controls.
 
-The reader accepts public HTTPS HTML up to 4 MB per page. The optional `BROWSER` binding enables isolated JavaScript rendering, including retries on empty pages. The optional `FOLDMARK_READER_LIMIT` rate limiter supplements per-isolate limits. This workflow uses no team code or model key.
+## Earlier section editor and offline practice
 
-## Section editor
-
-[Start with the section editor](https://foldmark.columbia-software-solutions.workers.dev/?studio=1) for structured content, templates, Builder and team reviews. Its imports rebuild content into sections and use separate project files. The [guided practice link](https://foldmark.columbia-software-solutions.workers.dev/?pilot=1) opens the garden example. The remaining instructions cover the section editor.
+The remaining instructions describe the older standalone section editor. The hosted site uses the approval workflow above. Its previous demo, section editor and direct import links no longer provide public editing access. Existing public review and live links retain their established token-based behavior.
 
 ### Run a five-minute practice review
 
@@ -61,7 +54,6 @@ Choose **Open editor → Design** to arrange elements. Select a section, then us
 
 Choose **Guide** to try again, or use **Import site → Try a sample import** to switch to a second fictional organization. Restore the previous draft in **History**. Use **Import site → Choose files** to reopen a downloaded editor copy.
 
-To reproduce the demo, run `npm run build:pages`. Upload just `pages-dist/index.html` as a static asset to the Foldmark Worker. The tour is enabled on Cloudflare’s workers.dev and pages.dev domains. Use `?demo` on another host. The CSS demo uses a [separate Worker for optional Team AI](worker/README.md). A standalone copy works offline. GitHub commits and Cloudflare deployments are independent.
 
 ## Run the editor
 
@@ -149,3 +141,4 @@ npm run test:browser
 The browser test accepts a Chromium executable via `CHROME`. For a static build use `npm run build:pages` and `PAGES_URL=build npm run test:browser`. Host only the generated editor or the published site, never the local bridge, backups, or project source.
 
 Foldmark is an independent rebuild of [Site Move Kit](https://github.com/columbiasoftwaresolutions/site-move-kit). The active product lives in `studio/` and the root build, server and renderer. Earlier migration code remains for reference in `src/`, `kit/`, `server/` and `shared/`. To use the legacy importer, open its pinned version linked above in a separate checkout. MIT covers project code. Fonts retain their own licenses. Use only content you have permission to publish.
+
