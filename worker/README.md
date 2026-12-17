@@ -18,6 +18,12 @@ Stage tables are created on demand in the existing WORKSPACES database. Files ar
 
 ## Nonprofit-owned production
 
+The guided setup uses the [standalone Worker](../launch/README.md) in the nonprofit’s own account. Cloudflare copies the launch directory into their Git account, asks for FOLDMARK_CODE and provisions a new D1 database. The owner confirms the workers.dev host after signed discovery or manual entry. The pairing window lasts an hour. Pairing requires a named applicant. The guided path needs no account tokens or DNS privileges.
+
+The reader signs releases with the derived credential in fmdelivery_connections. Treat that field as a secret and avoid logging bodies. Signed responses prove that the chosen host is connected. Discovery supplies a suggestion and grants no access. Signed releases expire in 90 seconds and the host checks the previously installed release in its transaction. Never disable the workers.dev address. For cross-Worker access within the same Cloudflare zone, enable global_fetch_strictly_public on the reader. Keep credentials and the separate hosting D1 database out of the CSS workspace.
+
+### Advanced Pages connection
+
 The nonprofit runs a separate Cloudflare Pages project in its account. The [hosting kit](../hosting/SETUP.md) is embedded into the editor at build time with only the site ID substituted. Configure the build key in the production build environment. Use the app’s Live site dialog for pairing with the production project. No additional CSS Worker or Pages project is required per organization.
 
 Only a named, approved applicant may take initial ownership of the connection. They designate publishers by exact email. Publishing also requires active workspace membership. The reader checks the project’s public installation marker on the main Pages hostname before accepting a release and checks it again to report the deployed ID. A successful hook request alone does not establish deployment. Do not redirect the pages.dev address away from the marker. Test the site under its custom domain independently.
