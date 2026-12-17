@@ -36,6 +36,7 @@ test('setup page registers only the canonical Worker address and signs status ch
   const [{url,init}]=calls
   assert.equal(url,'https://foldmark-reader.columbia-software-solutions.workers.dev/api/locate')
   assert.equal(init.method,'POST')
+  assert.equal(init.redirect,'manual')
   assert.deepEqual(JSON.parse(init.body),{id,host,signature:sign('locate\n'+id+'\n'+host)})
   const challenge=key()
   assert.deepEqual(await (await request('/foldmark-status.json?challenge='+challenge)).json(),{release:null,signature:sign('check\n'+host+'\n'+challenge+'\n')})
