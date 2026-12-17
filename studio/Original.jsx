@@ -9,6 +9,7 @@ import {downloadPages} from './preserveExport.js'
 import {checkLayout,watchHeader} from './layoutCheck.js'
 import {host,readLayout,restoreLayout,readCopy,pageKey,addPages,editableLayout,pageLimit,captureDocument,choices} from './layoutProject.js'
 import styles from './original.css'
+import {orgAPI} from './workspace.js'
 
 const embedded = document.getElementById('foldmark-layout')
 const layoutId = project => 'layout-' + project.id
@@ -138,7 +139,46 @@ function ElementList({doc,choose}) {
   </div>
 }
 
-function Editor({initial,home}) {
+export function WorkspaceEditor({initial,home,workspace}) {
+  return <><style>{styles}</style><Editor initial={initial} home={home} workspace={workspace}/></>
+}
+
+function Editor({initial,home,workspace}) {
+  const version=useRef(workspace?.version||0), changed=useRef(0), last=useRef(0)
+  const copying=useRef(), [saving,sending]=useState(false), [failure,saveError]=useState('')
+  const [replacement,setReplacement]=useState(null)
+  const saveLabel=()=>version.current?'Saved for team':'New copy'
+  async function share(){
+    if(saving||!workspace)return
+    flush()
+    const count=changed.current
+    sending(true);stored('Saving…')
+    try {
+      const clean={format:'foldmark-layout-1',pages:safePages().map(({url,html,rendered})=>({url,html,rendered:!!rendered}))}
+      const result=await orgAPI('save',{id:workspace.id,version:version.current,project:clean})
+      version.current=result.version;last.current=count
+      stored(changed.current===count?'Saved for team':'Unsaved edits')
+      notify(changed.current===count?'Saved for your team. Your live website is unchanged.':'Save again to include your latest changes.')
+    }catch(e){
+      stored('Unsaved edits');saveError(e.message);popup('saveProblem')
+    }finally{sending(false)}
+  }
+  async function pickCopy(input){
+    const item=input.files?.[0];input.value=''
+    if(!item)return
+    try{
+      const draft=await readCopy(item,workspace,workspace.url)
+      setReplacement(draft);popup('replaceCopy')
+    }catch(e){saveError(e.message);popup('saveProblem')}
+  }
+  function useCopy(){
+    const replacementPages=replacement.pages
+    flush();undo.current=[];redo.current=[]
+    project.current.pages=replacementPages
+    source.current=replacementPages.map(p=>p.html);shifts.current={}
+    original(false);view(false);expand(false);show('');queue([]);filter('');failed([])
+    setReplacement(null);popup('');repaint(0);write()
+  }
   const project=useRef(initial), frame=useRef(), active=useRef(), bind=useRef(), file=useRef(), savedTimer=useRef(), messageTimer=useRef()
   const [page,go]=useState(0), [display,displaying]=useState({html:initial.pages[0].html,seq:0}), [ready,setReady]=useState(false)
   const [full,expand]=useState(false)
@@ -152,7 +192,12 @@ function Editor({initial,home}) {
   const changeRef=useRef(), undoRef=useRef(), linkRef=useRef(),flushRef=useRef()
   const notify=useCallback(text=>{message(text);clearTimeout(messageTimer.current);messageTimer.current=setTimeout(()=>message(''),4800)},[])
   const mark=()=>tick(n=>n+1)
-  const write=()=>{
+  const write=(modified=true)=>{
+    if(workspace){
+      if(modified) changed.current++
+      stored(last.current===changed.current?saveLabel():'Unsaved edits')
+      return
+    }
     const data={...project.current,pages:[...project.current.pages]}
     const item={id:data.id,name:projectName(data.pages[0].url),count:data.pages.length,time:Date.now()}
     stored('Saving…')
@@ -173,12 +218,13 @@ function Editor({initial,home}) {
     if (!pending.current || !active.current) return
     pending.current=false
     const rec=project.current.pages[page],html=captureDocument(active.current)
-    if(html===rec.html){dirty.current=false;stored('Saved locally');return}
+    if(html===rec.html){dirty.current=false;stored(workspace?(changed.current!==last.current?'Unsaved edits':saveLabel()):'Saved locally');return}
     if(html.length>8000000||html.length+project.current.pages.reduce((n,p,i)=>i===page?n:n+p.html.length,0)>30000000){dirty.current=false;stored('Draft unchanged');notify('This page is too large to save. Undo the last change or use a smaller photo.');repaint(page);return}
     if(dirty.current){remember({page,html:rec.html});redo.current=[]}
+    const modified=dirty.current
     dirty.current=false
     project.current.pages[page]={...rec,html}
-    write();mark()
+    write(modified);mark()
   }
   function commit() {
     if (!active.current || before || preview) return
@@ -234,10 +280,16 @@ function Editor({initial,home}) {
 
   useEffect(()=>{
     document.title=projectName(initial.pages[0].url)+' · Foldmark'
-    write()
+    write(false)
+    const beforeUnload=e=>{
+      if(workspace && (pending.current || changed.current!==last.current)){
+        e.preventDefault();e.returnValue=''
+      }
+    }
+    window.addEventListener('beforeunload',beforeUnload)
     const save=()=>{if(document.hidden)flushRef.current()}
     document.addEventListener('visibilitychange',save)
-    return ()=>{clearTimeout(messageTimer.current);job.current?.abort();document.removeEventListener('visibilitychange',save)}
+    return ()=>{clearTimeout(messageTimer.current);clearTimeout(savedTimer.current);job.current?.abort();window.removeEventListener('beforeunload',beforeUnload);document.removeEventListener('visibilitychange',save)}
   },[])
   useEffect(()=>{
     const save=()=>flush()
@@ -246,7 +298,7 @@ function Editor({initial,home}) {
       if(e.target.closest('input,textarea,select')||modal)return
       if(e.key==='Escape'){if(full)expand(false);else if(preview)togglePreview(false);else {show('');bind.current?.clear()}}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!preview) {e.preventDefault();rewind(e.shiftKey)}
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();download()}
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(workspace)share();else download()}
     }
     window.addEventListener('keydown',onKey)
     return ()=>{window.removeEventListener('pagehide',save);window.removeEventListener('keydown',onKey)}
@@ -316,6 +368,11 @@ function Editor({initial,home}) {
   }
   async function leave() {
     flush()
+    if(workspace){
+      if(saving)return notify('Please wait while the draft saves.')
+      if(last.current!==changed.current){popup('unsaved');return}
+      home();return
+    }
     if(!await stack.current){popup('unsaved');return}
     if(embedded)location.assign('https://foldmark.columbia-software-solutions.workers.dev/')
     else home()
@@ -346,7 +403,7 @@ function Editor({initial,home}) {
       if(controller.signal.aborted)break
       status('Importing '+(i+1)+' of '+list.length+' · '+row.label)
       try{
-        const p=await readLayout(row.url,{signal:controller.signal})
+        const p=await readLayout(row.url,{signal:controller.signal,workspace})
         const next=addPages(project.current.pages,[p])
         if(next.length>project.current.pages.length) {
           source.current.push(p.html);project.current.pages=next;added.push(p)
@@ -363,7 +420,7 @@ function Editor({initial,home}) {
     const control=job.current=new AbortController()
     status('Rendering this page in a separate browser…')
     try{
-      const result=await readLayout(current.url,{render:true,signal:control.signal})
+      const result=await readLayout(current.url,{render:true,signal:control.signal,workspace})
       if(pageKey(result.url)!==pageKey(current.url))throw Error('This page redirected to a different URL.')
       remember({page,html:project.current.pages[page].html});redo.current=[]
       project.current.pages[page]=result;source.current[page]=result.html
@@ -410,7 +467,8 @@ function Editor({initial,home}) {
         {!preview&&<><Btn label="Undo" i="undo" onClick={()=>rewind()} disabled={!pending.current&&!undo.current.length}/>
         <Btn label="Redo" i="redo" onClick={()=>rewind(true)} disabled={!redo.current.length}/></>}
         <Btn className="border" i={preview?'edit':'eye'} onClick={()=>togglePreview(!preview)}>{preview?'Edit':'Preview'}</Btn>
-        <Btn className="primary" i="download" onClick={()=>{flush();popup('export')}}>Export</Btn>
+        {workspace&&<Btn className="primary origTeamSave" onClick={share} disabled={!ready||saving||!!busy}>{saving?'Saving…':'Save for team'}</Btn>}
+        <Btn className={workspace?'border':'primary'} i="download" onClick={()=>{flush();popup('export')}}>Export</Btn>
       </div>
     </header>
     <div className="origTools">
@@ -497,20 +555,34 @@ function Editor({initial,home}) {
       <Btn className="primary full" onClick={retryRender} disabled={!!busy}>Render fresh copy</Btn>
       {busy&&<p role="status">{busy}</p>}
     </Modal>}
+    {workspace&&<input hidden type="file" ref={copying} accept=".html,.htm" onChange={e=>pickCopy(e.target)}/>}
+    {modal==='replaceCopy'&&replacement&&<Modal title="Open the downloaded copy?" close={()=>popup('')}>
+      <p>Replace the pages in this editor with the {replacement.pages.length} downloaded page(s). Any unsaved edits will be lost. Your team’s draft stays unchanged until you save.</p>
+      <Btn className="border full" onClick={()=>popup('')}>Cancel</Btn>
+      <Btn className="primary full" onClick={useCopy}>Open this copy</Btn>
+    </Modal>}
+    {modal==='saveProblem'&&<Modal title="Check your draft" close={()=>popup('')}>
+      <p role="alert">{failure}</p><p>You can download a copy to keep your work before reopening the workspace.</p>
+      <Btn className="primary full" onClick={download}>Download editable copy</Btn>
+      <Btn className="border full" onClick={()=>popup('')}>Keep editing</Btn>
+    </Modal>}
     {modal==='export'&&<Modal title="Keep a copy" close={()=>!busy&&popup('')}>
       <p>Save {pages.length} {pages.length===1?'page':'pages'} to edit again. Images and fonts may still load from the original website.</p>
       <Btn className="primary full" i="download" onClick={download} disabled={!!busy}>Download editable copy</Btn>
+      {workspace&&<Btn className="full border" i="folder" disabled={!!busy||saving} onClick={()=>copying.current.click()}>Open saved copy</Btn>}
       <h3>For your website host</h3><p>Download the static pages and available assets. Before publishing, reconnect forms, payments and interactive features and review external links.</p>
       <Btn className="border full" disabled={!!busy} i="folder" onClick={zip}>Download website ZIP</Btn>
       {busy&&<p role="status">{busy}</p>}
     </Modal>}
     {modal==='downloaded'&&<Modal title="Check your downloads" close={()=>popup('')}>
-      <p>Return to {client?'your invitation':'Foldmark'} and choose <b>Open saved copy</b>. Select the HTML file from Downloads. Nothing was published.</p>
+      {workspace?<p>In your workspace, choose Export → Open saved copy to reopen this file. This download is private to you until you share it. No site was published.</p>:<p>Return to {client?'your invitation':'Foldmark'} and choose <b>Open saved copy</b>. Select the HTML file from Downloads. Nothing was published.</p>}
       <Btn className="border full" onClick={leave}>{client?'Back to invitation':'Back to home'}</Btn>
       <Btn className="primary full" onClick={()=>popup('')}>Keep editing</Btn>
     </Modal>}
     {modal==='unsaved'&&<Modal title="Save your draft first" close={()=>popup('')}>
-      <p>This browser couldn’t save your edits. Keep a copy before leaving.</p>
+      {workspace?<><p>Your changes haven’t been saved for your team yet.</p>
+        <Btn className="primary full" onClick={()=>{popup('');share()}}>Save for team</Btn>
+        <Btn className="border full" onClick={()=>popup('')}>Keep editing</Btn></>:<p>This browser couldn’t save your edits. Keep a copy before leaving.</p>}
       <Btn className="primary full" onClick={download}>Download editable copy</Btn>
       <Btn className="full" onClick={home}>Leave without saving</Btn>
     </Modal>}

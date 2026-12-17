@@ -1,6 +1,7 @@
+import { hostedWorkspace } from './workspace.js'
 import { pilotMode, draftKey, clientFor, allowClientImport } from './pilot.js'
 const embedded = document.getElementById('initial-site')
-export const client = clientFor(location.search, !!embedded)
+export const client = hostedWorkspace ? null : clientFor(location.search, !!embedded)
 export const pilot = !!client || pilotMode(location.search, !!embedded)
 const db = new Promise((resolve, reject) => {
   const req = indexedDB.open('foldmark-studio-1', 1)

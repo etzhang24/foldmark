@@ -19,6 +19,8 @@ import { Imports, NewPage, Review } from './Dialogs.jsx'
 import { plan, execute, syncEventBanners } from './planner.js'
 import { api, local, teamHost, pilot, client } from './store.js'
 import { PilotBar, PilotFeedback } from './Pilot.jsx'
+import { Workspaces } from './Workspaces.jsx'
+import { hostedWorkspace } from './workspace.js'
 import { OriginalApp } from './Original.jsx'
 import { ClientEntry, ClientBar } from './Client.jsx'
 import { sampleTitle, exampleTitle, clientSection, matchesClient } from './pilot.js'
@@ -1515,6 +1517,7 @@ async function init() {
       <SharedPage reviewToken={query.get('review')} liveToken={query.get('live')} />,
     )
   }
+  if (hostedWorkspace) return createRoot(document.getElementById('root')).render(<Workspaces/>)
   const hosted = location.hostname.endsWith('.workers.dev') || location.hostname.endsWith('.pages.dev')
   const standalone = document.getElementById('foldmark-layout')
   const directImport = !query.has('studio') && !query.has('sections') && !query.has('demo') &&

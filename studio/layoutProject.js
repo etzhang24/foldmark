@@ -1,7 +1,7 @@
 import { preparePage, publicAsset } from './preserve.js'
 import { cleanCanvas } from './canvasEdit.js'
 
-const reader = 'https://foldmark-reader.columbia-software-solutions.workers.dev/api/read'
+import {orgPage} from './workspace.js'
 const marker = '<script id="foldmark-layout" type="application/json">'
 const sizeError = 'This project is too large for one copy. Try a smaller image or fewer pages.'
 export const pageLimit = 24
@@ -28,34 +28,18 @@ export function publicPage(raw) {
   return u.href
 }
 
-export async function readLayout(input, {signal,render=false}={}) {
+export async function readLayout(input, {signal,render=false,workspace}={}) {
   const url = publicPage(input)
+  if (!workspace || !sameSite(url,workspace.url)) throw Error('Open your approved workspace to import pages from this website.')
   const stop = signal ? AbortSignal.any([signal, AbortSignal.timeout(46000)]) : AbortSignal.timeout(46000)
-  let result
-  try {
-    const response = await fetch(reader, {method:'POST', credentials:'omit', redirect:'error',
-      headers:{'Content-Type':'application/json','X-Foldmark':'studio'},referrerPolicy:'no-referrer',
-      body: JSON.stringify({url,render}), signal:stop})
-    result = await response.json()
-    if (!response.ok || result.error) {
-      throw Object.assign(Error(result.error || 'This page couldn’t be imported.'), {reader:true})
-    }
-  } catch (error) {
-    if (stop.aborted) throw Error('Import stopped. Try again or open a saved page.')
-    // Some static sites serve browser clients but restrict automated readers.
-    // Direct CORS reads are limited to the public redesign hosted by CSS.
-    if (!render && new URL(url).hostname === 'streetsquash.pages.dev') {
-      const res = await fetch(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:stop})
-      if (!res.ok || !/^text\/html/i.test(res.headers.get('content-type') || '')) throw error
-      result = {url,html:await res.text()}
-    } else throw error.reader ? error : Error('We couldn’t reach the page reader. Check your connection or open a saved page.')
-  }
+  const result = await orgPage(workspace.id,url,render,stop)
   const final = publicPage(result.url)
+  if(!sameSite(final,workspace.url))throw Error('This page leads outside your approved site.')
   const prepared = preparePage(result.html, final)
   if (!render && prepared.warnings.some(s=>s.includes('JavaScript'))) {
-    return await readLayout(final,{signal,render:true})
+    return await readLayout(final,{signal,render:true,workspace})
   }
-  if (prepared.warnings.some(s=>s.includes('JavaScript'))) throw Error('The rendered page was empty. Try saving it as HTML from your browser.')
+  if (prepared.warnings.some(s=>s.includes('JavaScript'))) throw Error('The rendered page was empty. Contact CSS to check the website.')
   return {...prepared,url:final,rendered:!!result.rendered}
 }
 

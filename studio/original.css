@@ -128,3 +128,10 @@
 .origElements>button:hover {background:#f3f6fb}
 .origElements>button span {line-height:1.35}
 .origElements>button small {margin-bottom:3px}
+
+@media(max-width:520px){
+  .origHead:has(.origTeamSave) {flex-wrap:wrap;row-gap:6px}
+  .origHead:has(.origTeamSave) .origTopActions {flex:1;justify-content:flex-end;gap:2px}
+  .origHead:has(.origTeamSave) .origTopActions .btn {padding-inline:5px}
+  .origHead:has(.origTeamSave) .brand .mark {padding:0}
+}
