@@ -33,7 +33,7 @@ function canvas(t) {
   return { sizes, closed }
 }
 
-test('Only same-origin static raster photos qualify for public import', () => {
+test('Only same-origin static raster photos qualify on unconfigured sites', () => {
   assert.equal(publicPhotoURL('member.JPG', page), host + 'about/member.JPG')
   assert.equal(publicPhotoURL('../photo.webp', page), host + 'photo.webp')
   for (const src of [
@@ -44,6 +44,50 @@ test('Only same-origin static raster photos qualify for public import', () => {
   ]) assert.equal(publicPhotoURL(src, page), '')
   assert.equal(publicPhotoURL('a.png', 'https://127.0.0.1/'), '')
   assert.equal(publicPhotoURL('a.png', 'https://private.internal/'), '')
+})
+
+const tap = 'https://www.theanimationproject.org/'
+const cdn = 'https://images.squarespace-cdn.com/content/v1/5d853c9bd277641ad03a954e/'
+const asset = cdn + '1656425471030-WOU85UFKPMSR6ZIH799Z/Copy+of+IMG_3460.png'
+test('Squarespace assets are restricted to the approved homepage, directory and size syntax', () => {
+  assert.equal(publicPhotoURL(asset, tap), asset)
+  assert.equal(publicPhotoURL(asset + '?format=2500w', tap), asset)
+  assert.equal(publicPhotoURL(asset.slice(6), tap), asset)
+  assert.equal(publicPhotoURL(asset, tap + 'other'), '')
+  assert.equal(publicPhotoURL(asset, page), '')
+  for (const src of [
+    asset.replace('5d853c9bd277641ad03a954e','other'), asset.replace('https:', 'http:'),
+    asset.replace('images.', 'other.'), asset.replace('images.', 'auth@images.'),
+    asset + '?format=750w&extra=1', asset + '?token=private', asset + '?format=50w',
+    asset + '#fragment', asset + '?', asset + '.svg', cdn + 'folder/a%2Fb.jpg',
+    cdn + 'folder/../../other/folder/photo.jpg', tap + 'image.jpg?format=750w',
+  ]) assert.equal(publicPhotoURL(src, tap), '')
+})
+
+test('A relayed Squarespace homepage reads its own CDN directly without passing it to the relay', async (t) => {
+  canvas(t)
+  const failed = cdn + '6c053427-91f0-494e-9a4d-082bf79fd84c/IMG_2644.JPG'
+  const calls = []
+  const relay = t.mock.fn(async (route, body) => {
+    assert.equal(route, 'import')
+    assert.deepEqual(body, { url: tap, photos: [tap + 'local.jpg'] })
+    return {photos:[incoming]}
+  })
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(url)
+    assert.equal(options.mode, 'cors')
+    assert.equal(options.credentials, 'omit')
+    assert.equal(options.redirect, 'error')
+    assert.equal(options.referrerPolicy, 'no-referrer')
+    if (url.startsWith(failed)) throw Error('CORS')
+    return new Response(jpeg, {headers:{'content-type':'image/jpeg'}})
+  })
+  const result = await copyPublicPhotos(
+    [asset, 'local.jpg', failed, asset + '?format=1000w', 'https://other.example/a.png'], tap, relay,
+  )
+  assert.equal(relay.mock.callCount(), 1)
+  assert.deepEqual(calls, [asset + '?format=750w', failed + '?format=750w'])
+  assert.deepEqual(result, new Map([[tap + 'local.jpg', compressed], [asset, compressed]]))
 })
 
 test('Relay batches deduplicate, cap at 70, and keep partial results when one batch fails', async (t) => {
