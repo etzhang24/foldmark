@@ -1,6 +1,7 @@
 // A separate Pages project is operated and billed by the nonprofit.
 // We can ask its production branch to rebuild, but cannot edit its code,
 // access its dashboard, change its DNS or deploy arbitrary Worker scripts.
+import {launchRecord,launchStatus,start,finish,syncRelease} from './launch.mjs'
 import {deliveryAction,deliveryProof} from './delivery.mjs'
 
 function problem(status,message){throw Object.assign(Error(message),{status})}
@@ -24,7 +25,7 @@ async function check(host,proof){
   if(!host||host!==target(host)||!hashPattern.test(proof))return null
   try {
     const r=await fetch('https://'+host+'/foldmark-status.json?check='+crypto.randomUUID(),{
-      headers:{Accept:'application/json','Cache-Control':'no-cache'},redirect:'error',
+      headers:{Accept:'application/json','Cache-Control':'no-cache'},redirect:'manual',
       credentials:'omit',signal:AbortSignal.timeout(6500)
     })
     if(!r.ok||!r.body||Number(r.headers.get('Content-Length'))>2048){
@@ -48,7 +49,7 @@ async function check(host,proof){
 async function trigger(url){
   if(typeof url!=='string'||!deployPattern.test(url))return false
   try{
-    const r=await fetch(url,{method:'POST',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)})
+    const r=await fetch(url,{method:'POST',credentials:'omit',redirect:'manual',signal:AbortSignal.timeout(8000)})
     await r.body?.cancel()
     return r.ok
   }catch{return false}
@@ -58,10 +59,20 @@ export async function handleDelivery(db,email,data){
   const {action,id}=data
   const status=()=>deliveryAction(db,email,'deliveryStatus',{id})
   const unverified={checked:false,deployed:null}
+  if(action==='deliveryStart')return start(db,email,id)
+  if(action==='deliveryCandidate'||action==='deliveryFinish'){
+    const current=await status()
+    if(!current.canManage)problem(403,'Ask the person who started setup to finish connecting the website.')
+    const row=await launchRecord(db,id)
+    if(action==='deliveryCandidate')return {candidate:row&&!row.host&&row.expires>Date.now()?row.candidate:null}
+    return finish(db,email,data,current,row,publisherList(data.publishers||[]))
+  }
   if(action==='deliveryStatus'){
     const current=await status()
+    const row=await launchRecord(db,id)
+    if(row)return launchStatus(current,row)
     const checked=current.connected && await check(current.host,await deliveryProof(db,id))
-    return {...current,...(checked||unverified)}
+    return {...current,mode:current.setup?'pages':null,...(checked||unverified)}
   }
   if(['deliverySetup','deliverySource','deliveryDisconnect'].includes(action))
     return deliveryAction(db,email,action,data)
@@ -87,6 +98,8 @@ export async function handleDelivery(db,email,data){
         !zip.startsWith('UEsDB')||/[^A-Za-z0-9+/=]/.test(zip))
       problem(400,'Prepare the staged website again. The publishing ZIP must fit within 9 MB.')
   }
+  const row=await launchRecord(db,id)
+  if(row)return syncRelease(db,email,data,current,row)
   const proof=await deliveryProof(db,id)
   const checked=await check(current.host,proof)
   if(!checked)problem(409,'The hosting connection couldn’t be verified. Check the Pages project before publishing.')

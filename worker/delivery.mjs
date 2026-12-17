@@ -5,6 +5,7 @@ import { digest, randomToken } from './signin.mjs'
 import { stageAction } from './stage.mjs'
 
 const ready = new WeakSet()
+export const automatic='foldmark-worker-v1'
 const uuid = v => typeof v==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
 const hex = v => typeof v==='string' && /^[0-9a-f]{64}$/.test(v)
 const fail = (status,message) => { throw Object.assign(new Error(message),{status}) }
@@ -18,6 +19,9 @@ async function setup(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS fmdelivery_connections (
       site TEXT PRIMARY KEY, owner TEXT NOT NULL, keyHash TEXT NOT NULL UNIQUE, proof TEXT NOT NULL,
       host TEXT, hook TEXT, publishers TEXT NOT NULL DEFAULT '[]', active TEXT, prior TEXT)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fmlaunch_pairs (
+      site TEXT PRIMARY KEY REFERENCES fmdelivery_connections(site) ON DELETE CASCADE,
+      proof TEXT NOT NULL, candidate TEXT, expires INTEGER NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS fmdelivery_releases (
       site TEXT NOT NULL REFERENCES fmdelivery_connections(site) ON DELETE CASCADE,
       release TEXT PRIMARY KEY, version INTEGER NOT NULL, createdAt TEXT NOT NULL)`),
@@ -78,13 +82,20 @@ async function manage(db,who,before,action,data) {
     const key=randomToken(), proof=await digest('foldmark-check:'+id+':'+key)
     // A repeat setup rotates a lost key only while unconnected. The previous
     // proof guards against two concurrent tabs invalidating one another.
+    const start=data.automatic===true
     const result=await commit(db,who,[db.prepare(`INSERT INTO fmdelivery_connections
       (site,owner,keyHash,proof) SELECT s.id,?,?,? FROM fmorg_sites s
       WHERE s.id=? AND ${applicant}
         AND (SELECT proof FROM fmdelivery_connections WHERE site=s.id) IS ?
       ON CONFLICT(site) DO UPDATE SET keyHash=excluded.keyHash,proof=excluded.proof
       WHERE owner=excluded.owner AND host IS NULL`)
-      .bind(email,await digest(key),proof,id,email,before.proof)])
+      .bind(email,await digest(key),proof,id,email,before.proof),
+      db.prepare('DELETE FROM fmlaunch_pairs WHERE site=? AND EXISTS (SELECT 1 FROM fmdelivery_connections WHERE site=? AND proof=?)')
+        .bind(id,id,proof),
+      ...(start?[db.prepare(`INSERT INTO fmlaunch_pairs(site,proof,expires)
+        SELECT site,proof,? FROM fmdelivery_connections WHERE site=? AND proof=?`)
+        .bind(Date.now()+3600000,id,proof)]:[])
+    ])
     return {...result,key}
   }
   if (!hex(data.proof) || before.proof!==data.proof) conflict()
@@ -98,12 +109,16 @@ async function manage(db,who,before,action,data) {
   // The Worker has verified the Pages proof and validated the hook URL and
   // email list before dispatch. Never accept an owner from the request.
   const {host,hook,publishers}=data
+  if(before.connected && before.host!==host)conflict()
   if (typeof host!=='string' || !host || typeof hook!=='string' || !hook ||
       !Array.isArray(publishers) || publishers.some(v=>typeof v!=='string')) invalid()
   const list=[...new Set([email,...publishers.map(v=>v.trim().toLowerCase())])]
   if (list.length>21) fail(400,'Choose up to 20 additional publishers.')
   return commit(db,who,[db.prepare(`UPDATE fmdelivery_connections SET host=?,hook=?,publishers=?
-    WHERE ${guard}`).bind(host,hook,JSON.stringify(list),...args)])
+    WHERE ${guard} AND (host IS NULL OR host=?) AND
+      (CASE WHEN ?=? THEN EXISTS(SELECT 1 FROM fmlaunch_pairs WHERE site=? AND proof=? AND (expires>? OR ? IS NOT NULL))
+            ELSE NOT EXISTS(SELECT 1 FROM fmlaunch_pairs WHERE site=? AND proof=?) END)`)
+    .bind(host,hook,JSON.stringify(list),...args,host,hook,automatic,id,data.proof,Date.now(),before.host,id,data.proof)])
 }
 
 async function source(db,{id,email,domain},expected) {
@@ -218,7 +233,7 @@ export async function readDelivery(db,id,key) {
     FROM fmdelivery_connections c
     LEFT JOIN fmdelivery_releases r ON r.site=c.site AND r.release=c.active
     LEFT JOIN fmdelivery_files f ON f.release=r.release
-    WHERE c.site=? AND c.keyHash=? ORDER BY f.part`).bind(id,await digest(key))])
+    WHERE c.site=? AND c.keyHash=? AND NOT EXISTS(SELECT 1 FROM fmlaunch_pairs x WHERE x.site=c.site) ORDER BY f.part`).bind(id,await digest(key))])
   const rows=result.results
   if (!rows.length) denied()
   const {proof,release,version,createdAt}=rows[0]

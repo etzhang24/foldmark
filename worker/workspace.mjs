@@ -1,6 +1,7 @@
 import {orgAction,authorizedOrg} from './orgdata.mjs'
 import {authenticate,exchange,digest} from './signin.mjs'
 import {stageAction,readStage} from './stage.mjs'
+import {locate} from './launch.mjs'
 import {handleDelivery} from './pages.mjs'
 import {readDelivery} from './delivery.mjs'
 import {approvedRead} from './reader.mjs'
@@ -53,6 +54,15 @@ export default {
     const json=(obj,status=200)=>Response.json(obj,{status,headers})
     const fail=(status,error)=>json({error},status)
     const expired=()=>fail(401,'Please sign in again to use Foldmark.')
+    if(endpoint.pathname==='/api/locate'&&!endpoint.search){
+      if(request.method!=='POST'||request.headers.has('origin')||!env.WORKSPACES||
+        !/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))
+        return fail(403,'Connection unavailable.')
+      if(!limit('locate:'+request.headers.get('CF-Connecting-IP'),30))return fail(429,'Try again shortly.')
+      const data=await readJSON(request,512)
+      if(data)try{await locate(env.WORKSPACES,data)}catch{}
+      return json({ok:true})
+    }
     if(build&&!endpoint.search){
       // Non-browser builds have a dedicated read-only secret. It cannot be
       // used to authenticate an editor or retrieve a draft or staging link.
