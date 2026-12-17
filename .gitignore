@@ -11,3 +11,5 @@ Foldmark-project*.json
 Foldmark-editor*.html
 .env*
 .DS_Store
+
+preview-dist/

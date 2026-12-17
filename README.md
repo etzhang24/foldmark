@@ -17,6 +17,15 @@ Choose **Save for team** to commit the draft, then **Home** to return to the wor
 
 Your original website stays unchanged. Check the phone preview and **Review** before exporting. Some styles, fonts and images still depend on the original servers. Source scripts, submissions and payments are inactive. Reconnect live services on a staging host before publishing. Only upload information authorized for sharing with your organization.
 
+## Share a staging site
+
+1. Choose **Staging → Publish to staging**. This saves any pending edits for your team and creates a read-only snapshot. Your original website and DNS stay unchanged.
+2. Choose **Open staging site** to check the pages, or **Copy team link** to share with approved colleagues. New visitors use their work email. The address stays the same across versions.
+3. For an outside reviewer, expand **Guest access** and confirm **Create 7-day link**. Anyone with that link can view this version without signing in. Copy it now, since only its hash is kept. Replace or revoke it at any time.
+4. Keep editing and saving for the team. When ready, choose **Update staging**. **Version history** lets you restore one of the five latest staging snapshots without overwriting your draft. Updating, restoring, or turning off staging invalidates the guest link. Already downloaded copies cannot be recalled.
+
+The preview shows imported pages only. It disables outside links, scripts, forms and payment actions. Some images, fonts and styles still load from the original host. Going live is a separate export and hosting step.
+
 ## CSS review
 
 Sign in as a designated reviewer to see pending applications. Verify that the requester is authorized for the exact address, independently of their note. Confirm that only trusted staff receive addresses on the proposed email domain before granting team access. Access defaults to the individual. Select the team option explicitly to grant it to a staff domain. Approval for an existing site gives access to its existing shared draft. Pause or restore each grant separately. A person may still qualify through another approved grant. Review authority alone does not grant access to team drafts.
