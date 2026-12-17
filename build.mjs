@@ -13,6 +13,7 @@ const notices = await Promise.all(
     async (name) => name + '\n' + (await readFile('node_modules/' + name + '/LICENSE', 'utf8')),
   ),
 )
+const icon=encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="#f36458" d="M2 3h28l-6 7H9v15l-7 5Zm9 10h13l-6 7h-7Z"/><path fill="#cb4339" d="M2 3v27l7-5V10Z"/></svg>')
 const dest = process.argv.includes('--pages') ? 'pages-dist' : 'dist'
 const result = await build({
   entryPoints: ['studio/main.jsx'],
@@ -35,7 +36,7 @@ await writeFile(
     (dest === 'pages-dist'
       ? '<meta name="robots" content="noindex,nofollow"><meta name="description" content="Request access for your nonprofit, then edit and save a shared copy of your website with your team.">'
       : '') +
-    '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Foldmark</title><meta name="referrer" content="no-referrer"><link rel="icon" href="data:,"></head><body style="margin:0"><div id="root"></div><script id="foldmark-code">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Foldmark</title><meta name="referrer" content="no-referrer"><link rel="icon" href="data:image/svg+xml,' + icon + '"></head><body style="margin:0"><div id="root"></div><script id="foldmark-code">' +
     source +
     '</script><template id="licenses">\n' +
     notices.join('\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;') +
