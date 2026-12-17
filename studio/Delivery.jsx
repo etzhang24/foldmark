@@ -256,7 +256,7 @@ function DomainSteps({status,workspace,busy,refresh}){
   let host=status.customDomain
   if(!host){try{host=new URL(workspace.url).hostname}catch{host='your domain'}}
   const dashboard=automatic && workerHost.test(status.host)?
-    'https://dash.cloudflare.com/?to=/:account/workers/services/view/'+status.host.split('.')[0]+'/production/settings':
+    'https://dash.cloudflare.com/?to=/:account/workers/services/view/'+status.host.split('.')[0]+'/production/domains':
     'https://dash.cloudflare.com/'
   return <details>
     <summary>{status.domainReady?'Connected domain':'Connect your own domain'}</summary>
@@ -266,8 +266,8 @@ function DomainSteps({status,workspace,busy,refresh}){
       <p>First check your published copy at <strong>{status.host}</strong>. Test the menus, images and donation links. Save a copy of your DNS settings and keep your old site running during the switch.</p>
       {automatic?<ol className="fmDomainSteps">
         <li>Open the Cloudflare account managing <strong>{host}</strong>. Find your Worker <strong>{status.host.split('.')[0]}</strong> under Workers &amp; Pages.</li>
-        <li>Choose <strong>Settings → Domains &amp; Routes → Add → Custom Domain</strong>.</li>
-        <li>Enter <strong>{host}</strong>. Review the proposed DNS changes carefully before confirming. Keep your email records intact.</li>
+        <li>Choose <strong>Domains → Add Domain</strong>. If you see an older dashboard, use <strong>Settings → Domains &amp; Routes → Add → Custom Domain</strong>.</li>
+        <li>Select your domain and confirm the exact address <strong>{host}</strong>. Review the proposed DNS changes carefully before confirming. Keep your email records intact.</li>
       </ol>:<p>In your Pages project, open <strong>Custom domains</strong> and add <strong>{host}</strong>. Follow Cloudflare’s DNS instructions. Preserve your email records.</p>}
       <div className="row">
         <a className="btn border" target="_blank" rel="noopener noreferrer" href={dashboard}>Open domain settings ↗</a>
