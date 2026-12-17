@@ -28,16 +28,18 @@ The preview shows imported pages only. It disables outside links, scripts, forms
 
 ## Publish to hosting your nonprofit owns
 
-Your organization keeps the domain, private GitHub repository and Cloudflare Pages account. CSS maintains the editor and private staging. Once connected, your staff can publish without asking CSS to review each change.
+Your organization owns the public website, hosting account, repository and domain. CSS runs the editor and private staging. Once CSS approves workspace access, the organization controls publication.
 
-1. Have the person whose application was approved open **Live site → Download setup kit**. The kit is specific to your workspace and contains [setup instructions](hosting/SETUP.md). A website administrator can help with the one-time setup. Use a new project so your current site keeps running.
-2. The administrator connects the private repository to Pages, sets the build key in production and checks the setup page. Enter the project address, production deploy hook and selected publisher emails in Foldmark. Each publisher must already have workspace access. Keep the build key and hook private.
-3. Use **Staging** for review. From **Live site**, prepare the version, download a backup and check what will be included. The release contains only the staged pages. Any later draft edits stay private. The upload limit is 9 MB compressed.
-4. Confirm the destination and choose **Publish to live site**. This requests a public build. Use **Refresh status** until Pages confirms that exact release. If necessary, retry the build or restore the previous release. Verify the public address before attaching the nonprofit’s domain in Pages. Domain configuration is a one-time task for the domain owner.
+1. The approved applicant opens **Live site → Connect your website**. Copy the private code and choose **Open Cloudflare**. Use accounts your organization controls. Follow the [hosting guide](launch/README.md) to create a separate Worker and D1 database. Paste the code only in the **FOLDMARK_CODE** secret field. Complete pairing within one hour.
+2. Visit the new workers.dev address once. Return to Foldmark, confirm the detected address or enter it manually, and choose which team members can publish. The connection alone leaves the public site unchanged.
+3. Use **Staging** to review the version. In **Live site**, prepare the staged pages, save a backup and check the destination. Later draft changes stay private. Keep the ZIP under 9 MB and the expanded files under 9.8 MB. Hosting plan limits may require a smaller site.
+4. Confirm publication and verify the release at the public address. Retry a failed transfer or restore the previous release if needed. Test phone and desktop views, navigation, images and donation links. Switch the domain only after testing, with the domain administrator’s approval. Foldmark can check when that domain serves your release.
 
 This workflow publishes static sites. Check every link, make local copies of critical external files and use working hosted donation and signup links. If the site needs embedded forms, logins, payment scripts, a CMS backend or unimported pages, keep the existing host active until those needs are covered. Foldmark does not update an existing WordPress, Squarespace or other CMS installation in place.
 
-The deployed site continues to run independently if Foldmark is unavailable. The GitHub repository contains the build kit. Store each release ZIP and editable copy with your nonprofit as well. The kit can rebuild from a ZIP without Foldmark or a key.
+The public Worker reads the deployed files from your own D1 database independently of Foldmark. Your repository contains the hosting code. Save the release ZIP and editable project with your organization too. Disconnect in Foldmark and remove the secret in Cloudflare to revoke publishing without taking the last release offline.
+
+Existing Pages projects can continue to use the [advanced setup kit](hosting/SETUP.md) with their own private repository, build key and deploy hook.
 
 ## CSS review
 
