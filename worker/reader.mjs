@@ -30,7 +30,7 @@ function busy() {
 // at each Cloudflare location, also attach a rate limiter to the binding below.
 const counters = new Map()
 function throttle(ip, render) {
-  const limits = render ? [['render', 6], ['render:' + ip, 3]] : [['all', 240], ['ip:' + ip, 45]]
+  const limits = render ? [['render:' + ip, 3], ['render', 6]] : [['ip:' + ip, 45], ['all', 240]]
   const now = Date.now()
   for (const [key, max] of limits) {
     const record = counters.get(key)
@@ -86,7 +86,7 @@ function address(raw, base) {
   let path
   try { path = decodeURIComponent(url.pathname) } catch { invalid() }
   if (
-    /[\\\u0000-\u001f\u007f]|;jsessionid=|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(path) ||
+    /[\\\u0000-\u001f\u007f]|;jsessionid=|@[\w.-]+\.[a-z]{2,}/i.test(path) ||
     /\/(?:oauth2?|callback|verify-email|reset-password|password-reset|magic-link|access[_-]?token|session|logout|signout|unsubscribe)(?:\/|$)/i.test(path) ||
     /\/(?:[A-Za-z0-9]{64,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)(?:\/|$)/.test(path)
   ) invalid()
@@ -99,15 +99,15 @@ async function discard(response) {
   try { await response.body?.cancel() } catch {}
 }
 
-// Enforce limits on decoded bytes as well as declared lengths. Reuse a single
-// fixed-size buffer so a stream of tiny chunks cannot balloon memory use.
+// Enforce limits on decoded bytes as well as declared lengths. Grow one bounded
+// buffer so a stream of tiny chunks cannot balloon memory use.
 async function readBytes(response, max, fail) {
   if (!response.body || Number(response.headers.get('Content-Length')) > max) {
     await discard(response)
     fail()
   }
   const reader = response.body.getReader()
-  const bytes = new Uint8Array(max)
+  let bytes = new Uint8Array(Math.min(max, 65536))
   let size = 0
   for (;;) {
     const { value, done } = await reader.read()
@@ -115,6 +115,11 @@ async function readBytes(response, max, fail) {
     if (size + value.byteLength > max) {
       try { await reader.cancel() } catch {}
       fail()
+    }
+    if (size + value.byteLength > bytes.length) {
+      const next = new Uint8Array(Math.min(max, Math.max(size + value.byteLength, bytes.length * 2)))
+      next.set(bytes)
+      bytes = next
     }
     bytes.set(value, size)
     size += value.byteLength
