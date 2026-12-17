@@ -1,29 +1,36 @@
-/* Shared chrome only. The site canvas and exported pages have their own styles. */
+/* Foldmark controls. Imported pages live in their own document. */
 :root {
-  --fm-black:#0b0b0b;
-  --fm-panel:#212121;
-  --fm-line:#353535;
-  --fm-paper:#ededed;
-  --fm-ash:#b9b9b9;
-  --fm-coral:#f36458;
-  --fm-mono:'IBM Plex Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace;
-  --fm-sans:Fold,'Helvetica Neue',Arial,sans-serif;
+  --fm-control:6px;
+  --fm-compact:5px;
+  --fm-panel:12px;
+  --fm-ink:#172438;
+  --fm-line:#dce2ea;
+  --fm-canvas:#fcfbf7;
+  --fm-mono:ui-monospace,Menlo,Consolas,monospace;
 }
-body.fmHosted {background:var(--fm-black)}
+body.fmHosted {background:var(--fm-canvas)}
+.btn,.btn.primary.icon {border-radius:var(--fm-control)}
+.btn {
+  transition:background-color .13s ease,border-color .13s ease,box-shadow .13s ease;
+  line-height:1.36;
+}
+.btn.border {border-color:#ced6e2;background:white;box-shadow:0 1px 1px #15243a08}
+.btn.border:not(:disabled):hover {border-color:#a8b6c8;background:#f7f9fc}
+.btn.primary {
+  background:var(--blue);
+  box-shadow:inset 0 0 0 1px #10277426,0 1px 2px #15243a13;
+}
+.btn.primary:not(:disabled):active {background:#1435b2}
+:is(.btn,.fmLinks button,.fmCredit):focus-visible {outline:2px solid #254ac6;outline-offset:3px}
+.layoutEditor .btn,.layoutEditor .btn.primary.icon,.studio .btn {border-radius:var(--fm-compact)}
 body.fmHosted dialog,.layoutEditor dialog {
-  color:var(--fm-black);
-  background:white;
-  border-radius:6px;
-  font:400 15px/1.5 var(--fm-sans);
-  box-shadow:0 12px 55px #0002;
-  width:min(490px,94vw);
-  --blue:#0b0b0b;
-  --dim:#565656;
-  --ink:#0b0b0b;
+  color:var(--fm-ink);background:white;border-radius:var(--fm-panel);
+  font:400 15px/1.5 Fold,Arial,sans-serif;box-shadow:0 14px 52px #15243a24;
+  width:min(490px,93vw);--ink:#172438;--dim:#526075;
 }
-body.fmHosted dialog::backdrop,.layoutEditor dialog::backdrop {background:#0009;backdrop-filter:none}
+body.fmHosted dialog::backdrop,.layoutEditor dialog::backdrop {background:#0c1b3459;backdrop-filter:none}
 body.fmHosted .modal,.layoutEditor .modal {padding:clamp(20px,3vw,28px)}
-body.fmHosted .modal h2,.layoutEditor .modal h2 {font:500 24px/1.16 var(--fm-sans);letter-spacing:-.045em}
-body.fmHosted .modal .btn,.layoutEditor .modal .btn {border-radius:4px;box-shadow:none;min-height:36px}
-body.fmHosted .modal .btn.primary,.layoutEditor .modal .btn.primary {background:#0b0b0b;color:white}
-body.fmHosted .modal .btn.primary:hover:not(:disabled),.layoutEditor .modal .btn.primary:hover:not(:disabled) {background:#353535}
+body.fmHosted .modal h2,.layoutEditor .modal h2 {font:600 21px/1.2 Fold,Arial,sans-serif;letter-spacing:-.036em}
+body.fmHosted .modal .btn,.layoutEditor .modal .btn {min-height:37px;border-radius:var(--fm-control)}
+body.fmHosted .modal .btn.icon,.layoutEditor .modal .btn.icon {min-width:34px;padding:0}
+@media(prefers-reduced-motion:reduce) {.btn {transition:none}}

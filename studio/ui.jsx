@@ -62,9 +62,9 @@ export function I({ n, size = 16 }) {
 }
 export function Logo() {
   return (
-    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
-      <path fill="#f36458" d="M2 3h28l-6 7H9v15l-7 5Zm9 10h13l-6 7h-7Z"/>
-      <path fill="#cb4339" d="M2 3v27l7-5V10Z"/>
+    <svg width="30" height="29" viewBox="0 0 32 30" aria-hidden="true">
+      <path d="M2 8 24 1l6 5-22 7v15l-6-5Z" fill="#254eea" />
+      <path d="M10 14.5 26 9v6l-16 5.3zm0 8 11-3.7v5.9L10 28.4z" fill="#254eea" />
     </svg>
   )
 }

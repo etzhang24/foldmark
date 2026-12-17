@@ -1,329 +1,154 @@
-/* The editor surrounds the imported document. Canvas content owns its own styles. */
-.layoutEditor, .originalHome {
-  --ed-ink: var(--fm-black, #0b0b0b);
-  --ed-soft: #212121;
-  --ed-line: #353535;
-  --ed-muted: #b9b9b9;
-  --ed-paper: #ededed;
-  --ed-brand: var(--fm-coral, #f36458);
-  --ed-mono: var(--fm-mono, "IBM Plex Mono", ui-monospace, monospace);
-  --ed-field: #cacaca;
+.originalHome {background:#fcfbf7;color:#152135;min-height:100dvh}
+.origWrap {max-width:1320px;width:88%;margin:auto;min-height:100dvh;display:flex;flex-direction:column}
+.origWrap header,.origWrap footer,.origHead,.origPanelHead,.origTools,.origGuide,.origPageActions {display:flex;align-items:center;justify-content:space-between}
+.origWrap header {height:90px;border-bottom:1px solid #dfe2de}
+.origWrap header>span:last-child,.origWrap footer {color:#566272;font-size:13px}
+.origWrap footer {border-top:1px solid #dfe2de;padding:22px 0;gap:15px}
+.origWrap main {flex:1;display:grid;align-items:center;grid-template-columns:minmax(0,1.45fr) minmax(310px,1fr);gap:8%;padding:42px 0}
+.origStart h1 {font:480 clamp(46px,5.6vw,83px)/1.025 Leaf,Georgia,serif;letter-spacing:-.067em;margin:23px 0 21px;text-wrap:balance}
+.origKicker,.origWays,.origWays a,.origURL,.origToggle,.origWait {display:flex;align-items:center;gap:9px}
+.origKicker {color:var(--blue);font-weight:600}
+.origKicker i {background:currentColor;border-radius:50%;width:8px;height:8px}
+.origStart p,.origSide p {font-size:clamp(16px,1.3vw,19px);line-height:1.5;letter-spacing:-.015em;color:#495567;max-width:525px;margin:0 0 29px}
+.origStart label {font-weight:580;letter-spacing:-.01em;font-size:13px}
+.origURL {padding:6px 6px 6px 15px;margin-top:6px;background:white;border:1px solid #bbc4d0;border-radius:var(--fm-panel);box-shadow:0 3px 14px #3046650a}
+.origURL:focus-within {outline:2px solid var(--blue);outline-offset:2px}
+.origURL input {flex:1;min-width:0;font-size:16px;background:transparent;border:none;outline:none;padding:9px 0}
+.origURL>svg{color:#738194}
+.origURL .btn {border-radius:var(--fm-compact);padding:12px 18px;font-size:15px}
+.origURL .btn:disabled {opacity:.68}
+.origNote,.origWait,.origProblem,.origSide small {color:#526173;font-size:13px;line-height:1.5;margin-top:10px}
+.origWait {color:#214cc3}
+.origWait i {border-radius:50%;border:2px solid #c2cffc;border-top-color:currentColor;display:inline-block;width:15px;height:15px;animation:fmSpin 1s linear infinite}
+@keyframes fmSpin {to{transform:rotate(360deg)}}
+.origProblem {color:#a12b27}
+.origStart .origToggle {margin-top:8px;color:#415063;font-weight:450;cursor:pointer}
+.origToggle input,.origPages input[type=checkbox] {accent-color:var(--blue);margin:0;width:16px;height:16px}
+.origWays {margin-top:24px;gap:20px;flex-wrap:wrap}
+.origWays button,.origWays a {color:#2544a8;padding:4px 0;font-size:14px;font-weight:550;text-decoration:none}
+.origWays a:hover,.origSource:hover {text-decoration:underline}
+.origSide {background:#ecf1ff;padding:clamp(25px,3.1vw,48px);border-radius:var(--fm-panel);min-width:0}
+.origSide h2 {font:495 clamp(26px,2.5vw,40px)/1.08 Leaf,Georgia,serif;letter-spacing:-.05em;margin:0 0 16px;color:#132b5d}
+.origSide p {margin-bottom:17px;font-size:16px;color:#32486d}
+.origSide small {display:block;color:#465977}
+.origHistory {max-height:310px;overflow:auto;margin-bottom:22px}
+.origHistory>div {display:flex}
+.origHistory .origForget {width:36px;justify-content:center;flex:none}
+.origHistory .origForget:hover {color:#aa3445}
+.origHistory button {display:flex;min-width:0;text-align:left;align-items:center;gap:14px;color:#244382;width:100%;padding:15px 4px;border-top:1px solid #c9d6f4}
+.origHistory button:hover {background:#dfe7ff}
+.origHistory button>span {flex:1;overflow:hidden;text-overflow:ellipsis}
+.origHistory small {margin-top:2px;font-size:12px}
+.origSketch {position:relative;height:175px;margin-bottom:23px}
+.miniWindow {margin:auto;background:#fff;width:82%;height:100%;border-radius:13px;border:1px solid #ced9fc;box-shadow:0 8px 24px #2447b214;overflow:hidden}
+.miniWindow>div {height:27px;display:flex;gap:4px;padding-left:10px;align-items:center;border-bottom:1px solid #e1e7f6}
+.miniWindow i {height:6px;width:6px;border-radius:50%;background:#b7c7ea}
+.miniWindow section{height:calc(100% - 27px);padding:21px 15px;display:grid;grid-template-columns:1fr .81fr;grid-template-rows:46px 7px 7px 14px;gap:8px 14px}
+.miniWindow section span {background:#dbe3f5;border-radius:4px}
+.miniWindow section span:first-child {background:transparent}
+.miniWindow section span:nth-child(4){background:#7c94ee;width:52%}
+.miniWindow section em {grid-area:1/2/5/3;background:linear-gradient(146deg,transparent 60%,#809be9 60%),linear-gradient(32deg,#a3b7f2 44%,#e0eaff 44%);border-radius:6px}
+.miniSelection {position:absolute;left:2%;top:43px;color:#1443da;font:500 clamp(21px,2.3vw,31px) Leaf,Georgia,serif;letter-spacing:-.055em;border:2px solid #315af0;padding:3px 9px 6px;background:#f6f9ff;transform:rotate(-4deg)}
+.miniSelection::after,.miniSelection::before {content:"";position:absolute;width:7px;height:7px;background:white;border:1px solid var(--blue)}
+.miniSelection::after {bottom:-5px;right:-5px}.miniSelection::before {top:-5px;left:-5px}
+.origSketch>svg {position:absolute;left:53%;top:80px;filter:drop-shadow(0 4px 6px #2744a534)}
+.layoutEditor {height:100dvh;display:flex;flex-direction:column;overflow:hidden;color:#1d2739;background:white}
+.origHead,.origTools,.origGuide {flex:none;border-bottom:1px solid #e0e4ec;min-height:60px;padding:8px 18px;gap:8px}
+.origHead .brand {min-width:0;gap:8px}
+.origName {border-left:1px solid #d5dce5;padding-left:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}
+.origTopActions small {color:#4b675d;font-size:12px;margin-right:10px}
+.origTools {min-height:47px;padding-block:6px}
+.origTools .row,.origGuide .row {gap:4px}
+.origTools .btn,.origGuide .btn {min-height:32px;text-decoration:none;color:inherit}
+.origTools .isActive {background:#e7eeff;color:var(--blue)}
+.deviceChoice {background:#f2f4f9;border-radius:7px;padding:2px}
+.deviceChoice button.isActive {background:white;box-shadow:0 1px 4px #15294c1c}
+.origGuide {background:#edf3ff;color:#203963;min-height:44px;padding:5px 20px;font-size:13px}
+.origGuide .btn {color:#1a43bd;font-weight:590;background:#fff;border:1px solid #d6e1ff;padding:4px 12px}
+.origGuide .btn:hover {background:#d9e6ff}
+.origBody {display:flex;flex:1;min-height:0;position:relative}
+.origBoard {display:flex;flex:1;min-width:0;background:#e8edf4;justify-content:center;position:relative}
+.origBoard iframe {display:block;width:100%;height:100%;border:none;background:white}
+.origBoard.phone,.origBoard.tablet {padding:10px 0}
+.origBoard.phone iframe,.origBoard.tablet iframe {max-width:390px;box-shadow:0 5px 25px #30487525;border-radius:9px}
+.origBoard.tablet iframe {max-width:768px}
+.origLoading,.origToast {position:absolute;left:50%;transform:translateX(-50%);bottom:20px;background:#17243f;color:white;border-radius:var(--fm-panel);box-shadow:0 4px 14px #17243f30;padding:12px 20px;z-index:10;font-size:14px;text-align:center;width:max-content;max-width:94%;pointer-events:none}
+.origToast {position:fixed}
+.origPanel {width:294px;max-width:92vw;flex:none;border-left:1px solid #d8dfea;background:white;overflow:auto;padding:0 15px 18px;scrollbar-width:thin}
+.origPanelHead {background:white;padding:10px 0 9px;position:sticky;top:0;z-index:2;border-bottom:1px solid #e2e6ee;margin-bottom:10px}
+.origPages>button,.origPages label {width:100%;display:flex;align-items:center;gap:9px;text-align:left;white-space:normal;border-radius:var(--fm-compact);padding:10px;font-size:13px;font-weight:550;cursor:pointer}
+.origPages input[type=checkbox],.origPages svg {flex:none}
+.origPages>button.isCurrent {background:#ebf1ff;color:#1744cd}
+.origPages small {display:block;font-weight:400;color:#606b79;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.origPages span {min-width:0;overflow-wrap:anywhere}
+.origPages label:hover {background:#f3f6fb}
+.origPages input[type=search] {width:100%;padding:9px;border:1px solid #d9dfeb;border-radius:var(--fm-compact)}
+.origPageActions {padding:6px 0;position:sticky;top:51px;background:white}
+.origReview,.origPages {overflow-wrap:anywhere;font-size:14px}
+.origReview .btn {text-decoration:none;color:var(--blue)}
+.origMobile {display:none}
+@media(max-width:900px) {
+  .origWrap main {grid-template-columns:1fr;gap:32px}
+  .origWrap {width:min(90%,660px)}
+  .origWrap header {height:68px}
+  .origSketch {display:none}
+  .origName,.origGuide>span {display:none}
+  .origTopActions small {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .origGuide {justify-content:center}
+  .origHead,.origTools,.origGuide {padding-inline:9px}
 }
-.layoutEditor {
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  color: var(--ed-ink);
-  background: white;
+@media(max-width:800px) {
+  .origMobile {display:flex}
+  .origPanel {position:absolute;right:0;top:0;bottom:0;z-index:5;box-shadow:-10px 0 24px #21395012}
 }
-.origHead, .origTools, .origGuide, .origPanelHead, .origPageActions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+@media(max-width:660px) {
+  .origWrap main {padding-top:29px}
+  .origWrap header>span:last-child {max-width:145px;text-align:right;font-size:12px}
+  .origWrap footer {font-size:12px}
+  .origStart p {font-size:16px;margin-bottom:20px}
+  .origURL {flex-wrap:wrap;gap:3px;padding:6px}
+  .origURL>svg {margin:0 5px}
+  .origURL input {min-width:80%}
+  .origURL button {width:100%}
+  .origWays {gap:9px 16px;margin-top:14px}
+  .origHead .mark b,.origTools .origSource,.origHead .brand>.btn svg,.origTools .btn:not(.icon) svg,.origTopActions>.btn:not(.icon) svg{display:none}
+  .origHead,.origTools,.origGuide,.origHead .row,.origTools .row {gap:2px}
+  .origHead .btn,.origTools .btn,.origGuide .btn {padding-inline:7px;font-size:12px;min-height:36px}
+  .origTools {flex-wrap:wrap}
+  .origHead {min-height:49px;flex-wrap:wrap}
+  .origGuide .row {flex-wrap:wrap;justify-content:center}
+  .origTools .btn.icon,.origHead .btn.icon {width:29px}
+  .origHead .brand .mark svg {width:23px}
 }
-.origHead, .origTools, .origGuide {
-  padding-inline: clamp(12px, 1.5vw, 24px);
-  flex: none;
-}
-.origHead, .origTools {
-  --hover: var(--ed-line);
-  color: white;
-  border-bottom: 1px solid var(--ed-line);
-}
-.layoutEditor :is(.origHead, .origTools, .origGuide, .origPanel) .btn {
-  border-radius: 4px;
-  font-weight: 500;
-  box-shadow: none;
-  text-decoration: none;
-  line-height: 1.3;
-}
-.layoutEditor :is(.origHead, .origTools, .origGuide, .origPanel) .btn:disabled {opacity: .45}
-.layoutEditor :is(.origHead, .origTools, .origGuide, .origPanel) :focus-visible {
-  outline: 2px solid var(--ed-ink);
-  outline-offset: 2px;
-}
-.layoutEditor :is(.origHead, .origTools) :focus-visible {outline-color: white}
-.layoutEditor :is(.origHead, .origTools) .btn:not(.primary) {color: #e2e2e2}
-.layoutEditor :is(.origHead, .origTools) .btn.border {background: transparent; border: 1px solid #515151}
-.layoutEditor :is(.origHead, .origTools) .btn:not(.primary, :disabled):hover {
-  color: white;
-  background: var(--ed-line);
-}
-.origHead {min-height: 60px; padding-block: 10px; background: var(--ed-ink)}
-.origHead .brand {min-width: 0; gap: 12px}
-.origHead .brand .mark {color: white; flex: none; font-size: 21px; gap: 6px}
-.origHead .brand .mark b {font-weight: 550; letter-spacing: -.05em}
-.origHead .mark svg {width: 24px; height: 24px}
-.origHead .mark:not(:disabled):hover {background: transparent; color: #dedede}
-.origName {
-  border-left: 1px solid #464646;
-  padding: 2px 0 2px 16px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 450;
-  letter-spacing: -.015em;
-}
-.origHead .origTopActions {gap: 6px; flex: none}
-.origTopActions small {font: 400 11px/1.45 var(--ed-mono); color: var(--ed-muted); margin-right: 10px}
-.origHead .btn {min-height: 35px}
-.origHead .btn.icon {width: 32px; height: 32px}
-.origTopActions .origCompact:first-of-type, .origTopActions .btn.icon + .origCompact {margin-left: 4px}
-.layoutEditor .origHead .btn.primary, .layoutEditor .btn.exitFull, .origURL .btn.primary {
-  color: var(--ed-ink);
-  background: var(--ed-brand);
-  border: 0;
-  padding-inline: 15px;
-  font-weight: 550;
-}
-.layoutEditor .origHead .btn.primary:not(:disabled):hover,
-.layoutEditor .btn.exitFull:not(:disabled):hover,
-.origURL .btn.primary:not(:disabled):hover {background: #ff8176; color: var(--ed-ink)}
-.origTools {
-  display: grid;
-  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
-  min-height: 49px;
-  background: var(--ed-soft);
-  padding-block: 6px;
-}
-.origTools .row {gap: 3px}
-.origTools .row:last-child {justify-content: flex-end}
-.origTools .btn, .origGuide .btn {min-height: 32px; padding: 6px 10px}
-.origTools .deviceChoice {padding: 2px; background: var(--ed-ink); border-radius: 6px; gap: 2px}
-.origTools .deviceChoice .btn {width: 35px; height: 30px; min-height: 30px}
-.layoutEditor .origTools .btn[aria-pressed=true],
-.layoutEditor .origTools .btn[aria-pressed=true]:not(:disabled):hover {background: white; color: var(--ed-ink)}
-.origTools .origMobile {display: none}
-.origGuide {
-  min-height: 42px;
-  padding-block: 4px;
-  color: #494949;
-  font-size: 13px;
-  letter-spacing: -.01em;
-  background: #f7f7f7;
-  border-bottom: 1px solid #d9d9d9;
-}
-.origGuide .row {gap: 2px}
-.origGuide .btn {color: var(--ed-ink); font-size: 12.5px}
-.origGuide .btn:not(:disabled):hover {background: #e7e7e7}
-.origBody {display: flex; flex: 1; min-height: 0; position: relative}
-.origBoard {display: flex; flex: 1; min-width: 0; background: var(--ed-paper); justify-content: center; position: relative}
-.origBoard iframe {display: block; width: 100%; height: 100%; border: none; background: white}
-.origBoard.phone, .origBoard.tablet {padding: 12px 0}
-.origBoard.phone iframe, .origBoard.tablet iframe {max-width: 390px; outline: 1px solid #d6d6d6; border-radius: 5px}
-.origBoard.tablet iframe {max-width: 768px}
-.origLoading, .origToast {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 20px;
-  background: var(--ed-ink);
-  color: white;
-  border: 1px solid var(--ed-line);
-  border-radius: 6px;
-  padding: 12px 18px;
-  z-index: 10;
-  font-size: 14px;
-  text-align: center;
-  width: max-content;
-  max-width: 94%;
-  pointer-events: none;
-}
-.origToast {position: fixed}
-.fullPreview .origHead, .fullPreview .origTools, .fullPreview .origGuide {display: none}
-.layoutEditor .btn.exitFull {
-  position: fixed;
-  z-index: 15;
-  right: 16px;
-  bottom: 16px;
-  padding-block: 10px;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px #0002, 0 3px 12px #0002;
+.fullPreview .origHead,.fullPreview .origTools,.fullPreview .origGuide{display:none}
+.layoutEditor .exitFull{position:fixed;z-index:15;right:16px;bottom:16px;padding:10px 17px;box-shadow:0 2px 18px #001c6355}
+
+.origElements .row {gap:1px;margin-top:8px;flex-wrap:wrap}
+.origElements .row .btn {font-size:12px;padding:7px 8px}
+.origElements .isActive {background:#e7eeff;color:var(--blue)}
+.origElements>button:hover {background:#f3f6fb}
+.origElements>button span {line-height:1.35}
+.origElements>button small {margin-bottom:3px}
+
+@media(max-width:520px){
+  .origHead:has(.origTeamSave) {flex-wrap:wrap;row-gap:6px}
+  .origHead:has(.origTeamSave) .origTopActions {flex:1;justify-content:flex-end;gap:2px}
+  .origHead:has(.origTeamSave) .origTopActions .btn {padding-inline:5px}
+  .origHead:has(.origTeamSave) .brand .mark {padding:0}
+  .origTopActions>.btn.origCompact span {display:none}
+  .origTopActions>.btn.origCompact svg {display:block}
+  .origTopActions>.btn.origCompact {min-width:36px;padding-inline:4px}
+  .origHead .btn.icon {width:32px}
+  .origHead .brand {gap:2px}
+  .origHead .brand>.btn {padding-inline:5px}
 }
 
-/* Directory, review and editing panels share a fixed heading and input treatment. */
-.origPanel {
-  --hover: #f2f2f2;
-  --panel-head: 52px;
-  width: clamp(298px, 23vw, 352px);
-  max-width: 94vw;
-  flex: none;
-  border-left: 1px solid #d6d6d6;
-  background: white;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0 16px 20px;
-  scrollbar-width: thin;
-  scroll-padding-top: calc(var(--panel-head) + 10px);
+@media(max-width:375px) {
+  .origHead:has(.origTeamSave) .brand>.btn {display:none}
+  .origHead .mark {min-height:36px;min-width:32px;justify-content:center}
 }
-.origPanelHead {
-  background: white;
-  height: var(--panel-head);
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  border-bottom: 1px solid var(--ed-paper);
-  margin-bottom: 12px;
-}
-.origPanelHead b {
-  font: 400 11px/1.5 var(--ed-mono);
-  text-transform: uppercase;
-  letter-spacing: .055em;
-  color: #4a4a4a;
-}
-.origPanel .btn.border {border: 1px solid var(--ed-field); background: white; color: var(--ed-ink)}
-.origPanel .btn.border:not(:disabled):hover {background: var(--hover); border-color: #929292}
-.origPanel .btn.danger {color: #b31b18}
-.origPanel .btn.danger:not(:disabled):hover {background: #fcecea}
-.origPanel .btn.primary, .origElements .row .btn.isActive {background: var(--ed-ink); color: white}
-.origPanel .btn.primary:not(:disabled):hover, .origElements .row .btn.isActive:hover {background: var(--ed-line)}
-.origPages > button, .origPages label {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-align: left;
-  white-space: normal;
-  border-radius: 4px;
-  padding: 10px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.origPages input[type=checkbox] {accent-color: var(--ed-ink); margin: 0; width: 16px; height: 16px}
-.origPages input[type=checkbox], .origPages svg {flex: none}
-.origPages > button.isCurrent {background: var(--ed-paper); color: var(--ed-ink)}
-.origPages small {display: block; font-weight: 400; color: #5c5c5c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
-.origPages span {min-width: 0; overflow-wrap: anywhere}
-.origPages label:hover, .origPages > button:not(:disabled):hover {background: var(--hover)}
-.origPages input[type=search] {width: 100%; padding: 9px 10px; border: 1px solid var(--ed-field); border-radius: 4px}
-.origPageActions {padding: 8px 0; position: sticky; top: var(--panel-head); background: white; gap: 4px}
-.origPageActions .btn {padding-inline: 9px}
-.origReview, .origPages {overflow-wrap: anywhere; font-size: 14px}
-.origReview > b, .origPanel h3 {font-size: 17px; font-weight: 500; letter-spacing: -.025em}
-.origPanel h3 {margin: 18px 0 12px; padding-top: 16px; border-top: 1px solid var(--ed-paper)}
-.origReview p, .origPages > p {line-height: 1.5; color: #535353}
-.origPages > p.origProblem {color: #b31b18}
-.origElements .row {gap: 2px; margin: 10px 0 2px; flex-wrap: wrap}
-.origElements .row .btn {font-size: 12px; padding: 6px 8px}
-.origElements > button span {line-height: 1.4}
-.origElements > button small {margin-bottom: 3px; font-size: 11px; font-family: var(--ed-mono)}
-
-/* The standalone, editable HTML copy also carries the Foldmark palette. */
-.originalHome {background: var(--ed-ink); color: white; min-height: 100dvh; --hover: #353535}
-.origWrap {max-width: 1320px; width: 88%; margin: auto; min-height: 100dvh; display: flex; flex-direction: column}
-.origWrap header, .origWrap footer {display: flex; align-items: center; justify-content: space-between; gap: 16px}
-.origWrap header {min-height: 74px; border-bottom: 1px solid var(--ed-line)}
-.origWrap header > span:last-child, .origWrap footer {color: var(--ed-muted); font-size: 13px}
-.origWrap header .mark {color: white}
-.origWrap header .mark b {font-weight: 550}
-.origWrap footer {border-top: 1px solid var(--ed-line); padding: 22px 0}
-.origWrap main {flex: 1; display: grid; align-items: center; grid-template-columns: minmax(0,1.45fr) minmax(310px,1fr); gap: 8%; padding: 42px 0}
-.origStart h1 {font: 400 clamp(46px,5.6vw,83px)/1.02 Fold,Arial,sans-serif; letter-spacing: -.055em; margin: 23px 0; text-wrap: balance}
-.origKicker, .origWays, .origWays a, .origURL, .origToggle, .origWait {display: flex; align-items: center; gap: 9px}
-.origKicker {color: var(--ed-muted); font: 400 12px/1.45 var(--ed-mono); text-transform: uppercase; letter-spacing: .04em}
-.origKicker i {background: var(--ed-brand); border-radius: 50%; width: 8px; height: 8px}
-.origStart p, .origSide p {font-size: clamp(16px,1.3vw,19px); line-height: 1.5; letter-spacing: -.015em; color: var(--ed-muted); max-width: 525px; margin: 0 0 29px}
-.origStart label {font-weight: 500; font-size: 14px}
-.origURL {padding: 6px 6px 6px 15px; margin-top: 8px; background: var(--ed-soft); border: 1px solid #606060; border-radius: 6px}
-.origURL:focus-within {outline: 2px solid white; outline-offset: 2px}
-.origURL input {flex: 1; min-width: 0; font-size: 16px; background: transparent; border: none; outline: none; padding: 9px 0}
-.origURL > svg {color: var(--ed-muted)}
-.origURL .btn.primary {border-radius: 4px; padding-block: 12px; font-size: 15px; box-shadow: none}
-.origURL .btn:disabled {opacity: .68}
-.origNote, .origWait, .origProblem, .origSide small {color: var(--ed-muted); font-size: 13px; line-height: 1.5; margin-top: 10px}
-.origWait i {border-radius: 50%; border: 2px solid #777; border-top-color: currentColor; display: inline-block; width: 15px; height: 15px; animation: fmSpin 1s linear infinite}
-@keyframes fmSpin {to {transform: rotate(360deg)}}
-@media(prefers-reduced-motion: reduce) {.origWait i {animation: none}}
-.origProblem {color: #ff948b}
-.origStart .origToggle {margin-top: 10px; color: var(--ed-muted); font-weight: 400; cursor: pointer}
-.origToggle input {margin: 0; width: 16px; height: 16px; accent-color: white}
-.origWays {margin-top: 24px; gap: 20px; flex-wrap: wrap}
-.origWays button.btn, .origWays a {color: white; padding: 4px 0; font-size: 14px; font-weight: 500; text-decoration: none}
-.origWays a:hover, .origWays button.btn:hover {text-decoration: underline}
-.origSide {background: var(--ed-soft); padding: clamp(25px,3.1vw,48px); border-radius: 12px; min-width: 0; border: 1px solid var(--ed-line)}
-.origSide h2 {font: 400 clamp(26px,2.5vw,40px)/1.08 Fold,Arial,sans-serif; letter-spacing: -.04em; margin: 0 0 16px}
-.origSide p {margin-bottom: 17px; font-size: 16px}
-.origSide small {display: block}
-.origHistory {max-height: 310px; overflow: auto; margin-bottom: 22px}
-.origHistory > div {display: flex}
-.origHistory .origForget {width: 36px; justify-content: center; flex: none}
-.origHistory .origForget:hover {color: #ff948b}
-.origHistory button {display: flex; min-width: 0; text-align: left; align-items: center; gap: 14px; color: white; width: 100%; padding: 15px 4px; border-top: 1px solid #474747}
-.origHistory button > span {flex: 1; overflow: hidden; text-overflow: ellipsis}
-.origHistory small {margin-top: 2px; font-size: 12px}
-.origSketch {position: relative; height: 175px; margin-bottom: 23px}
-.miniWindow {margin: auto; background: white; width: 82%; height: 100%; border-radius: 6px; border: 1px solid #505050; overflow: hidden}
-.miniWindow > div {height: 27px; display: flex; gap: 4px; padding-left: 10px; align-items: center; border-bottom: 1px solid var(--ed-paper)}
-.miniWindow i {height: 6px; width: 6px; border-radius: 50%; background: #a5a5a5}
-.miniWindow section {height: calc(100% - 27px); padding: 21px 15px; display: grid; grid-template-columns: 1fr .81fr; grid-template-rows: 46px 7px 7px 14px; gap: 8px 14px}
-.miniWindow section span {background: #d6d6d6; border-radius: 2px}
-.miniWindow section span:first-child {background: transparent}
-.miniWindow section span:nth-child(4) {background: var(--ed-ink); width: 52%}
-.miniWindow section em {background: #bcbcbc; grid-area: 1/2/5/3; border-radius: 3px}
-.miniSelection {position: absolute; left: 2%; top: 43px; color: var(--ed-ink); font: 450 clamp(21px,2.3vw,31px) Fold,Arial,sans-serif; letter-spacing: -.045em; border: 2px solid #0052ef; padding: 3px 9px 6px; background: white}
-.miniSelection::after, .miniSelection::before {content: ""; position: absolute; width: 7px; height: 7px; background: white; border: 1px solid #0052ef}
-.miniSelection::after {bottom: -5px; right: -5px}
-.miniSelection::before {top: -5px; left: -5px}
-.origSketch > svg {position: absolute; left: 53%; top: 80px}
-
-/* Keep the editing surface as large as possible on small displays. */
-@media(max-width: 930px) {
-  .origName, .origGuide > span {display: none}
-  .origGuide {justify-content: center}
-  .origHead .brand {gap: 6px}
-  .origWrap main {grid-template-columns: minmax(0,1fr); gap: 32px}
-  .origWrap {width: min(90%,660px)}
-  .origWrap header {min-height: 68px}
-  .origSketch {display: none}
-}
-@media(max-width: 800px) {
-  .origTools .origMobile {display: flex}
-  .origTools {display: flex}
-  .origTools .origSource {display: none}
-  .origPanel {position: absolute; right: 0; top: 0; bottom: 0; z-index: 5; box-shadow: -8px 0 20px #0001}
-  .origPanel .btn, .origPanel .btn.icon {min-height: 38px}
-  .origPanel .btn.icon {width: 38px}
-  .origPages input[type=search] {font-size: 16px}
-  .origHead, .origTools, .origGuide {padding-inline: 8px}
-  .origTopActions small {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
-}
-@media(max-width: 660px) {
-  .origHead .mark b, .origHead .brand > .btn svg, .origTools .btn:not(.icon) svg {display: none}
-  .origHead, .origTools, .origGuide, .origHead .row, .origTools .row {gap: 3px}
-  .origHead, .origTools {padding-block: 5px; flex-wrap: wrap}
-  .origHead {min-height: 51px}
-  .origHead .btn, .origTools .btn, .origGuide .btn {font-size: 12px; padding-inline: 7px; min-height: 38px}
-  .origHead .btn.icon {width: 36px; height: 38px}
-  .origHead .mark {justify-content: center; min-width: 32px; min-height: 38px}
-  .origHead .origTopActions {flex: 1; justify-content: flex-end; gap: 3px}
-  .origTools .deviceChoice .btn {width: 33px; min-height: 34px}
-  .origGuide .row {flex-wrap: wrap; justify-content: center}
-  .origWrap main {padding-top: 29px}
-  .origWrap header > span:last-child {max-width: 145px; text-align: right; font-size: 12px}
-  .origWrap footer {font-size: 12px}
-  .origStart p {font-size: 16px; margin-bottom: 20px}
-  .origURL {flex-wrap: wrap; gap: 3px; padding: 6px}
-  .origURL > svg {margin: 0 5px}
-  .origURL input {min-width: 80%}
-  .origURL button {width: 100%}
-  .origWays {gap: 9px 16px; margin-top: 14px}
-}
-@media(max-width: 520px) {
-  .origHead .origCompact span {display: none}
-  .origHead .origCompact {width: 38px; height: 38px}
-  .origTopActions .origCompact:first-of-type, .origTopActions .btn.icon + .origCompact {margin-left: 0}
-  .layoutEditor .origHead .btn.primary {padding-inline: 10px}
-  .origTools, .origTools .row {gap: 2px}
-  .origTools .btn {padding-inline: 5px}
-  .origTools .deviceChoice .btn {width: 30px}
-}
-@media(max-width: 375px) {
-  .origHead .brand > .btn, .origHead .origTeamSave + .btn span {display: none}
-  .origHead .btn.icon, .origHead .origCompact {width: 34px}
-  .origTools .btn, .origGuide .btn {padding-inline: 4px}
-  .origGuide .row {gap: 0}
+@media(max-width:800px) {
+  .origPanel .btn,.origPanel .btn.icon {min-height:38px}
+  .origPanel .btn.icon {width:38px}
+  .origPages input[type=search] {font-size:16px}
 }
