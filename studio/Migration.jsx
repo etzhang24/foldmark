@@ -58,7 +58,7 @@ export function ImportReport({ site, setSite }) {
       </p>
       {issues.length > 0 && (
         <div className="migration-tasks" role="status">
-          <b>{count(issues.length, 'check')} before publishing</b>
+          <b>{count(issues.length, 'check')} before publishing or downloading the site ZIP</b>
           <ul>
             {issues.slice(0, 3).map((i) => (
               <li key={i.migrationId}>{i.message}</li>
@@ -66,9 +66,24 @@ export function ImportReport({ site, setSite }) {
           </ul>
           {issues.length > 3 && <small>And {issues.length - 3} more</small>}
           <p>
-            Open the project, then choose <strong>Review</strong> to fix these.
+            You can edit the draft now and finish these checks later in <strong>Review</strong>.
           </p>
         </div>
+      )}
+      {setSite && site.migration.checks.length > 0 && (
+        <details>
+          <summary>{issues.length ? 'Review imported items now' : 'Import review complete'}</summary>
+          <MigrationReview
+            site={site}
+            preview
+            change={(edit) => {
+              const draft = structuredClone(site)
+              edit(draft)
+              keep(null)
+              setSite(draft)
+            }}
+          />
+        </details>
       )}
       {original && (
         <div className="row between">
@@ -108,7 +123,7 @@ export function ImportReport({ site, setSite }) {
   )
 }
 
-function Resolve({ item, issue, site, change }) {
+function Resolve({ item, issue, site, change, pending }) {
   const page = site.pages.find((p) => p.id === item.pageId)
   const sections = page.sections.filter((s) => !s.hidden)
   const action = site.actions.find((a) => a.id === issue.actionId)
@@ -121,9 +136,23 @@ function Resolve({ item, issue, site, change }) {
   const [body, setBody] = useState()
   const [image, setImage] = useState('')
   const [verified, check] = useState(false)
+  const [also, include] = useState(false)
   const [omitting, omit] = useState(false)
   const [error, report] = useState('')
   const link = safeLink(action?.url || url, site)
+  // A shared action already has one verification flag. Separate actions may
+  // only share a test when the reviewer explicitly chooses the exact same URL.
+  const matches =
+    action && link.startsWith('https://')
+      ? pending.filter(
+          (row) =>
+            row.issue.actionId &&
+            row.issue.actionId !== action.id &&
+            row.item.kind === item.kind &&
+            row.action?.url === action.url,
+        )
+      : []
+  const shared = action && pending.filter((row) => row.issue.actionId === action.id).length
   const internal = link.startsWith('/')
   const self = link.split(/[?#]/)[0] === page.path
   const ready = photo
@@ -135,7 +164,7 @@ function Resolve({ item, issue, site, change }) {
       (!form || link.startsWith('https://'))
   function apply() {
     try {
-      change((d) =>
+      change((d) => {
         resolveImport(d, item.id, {
           sectionId: section?.id,
           label,
@@ -145,8 +174,13 @@ function Resolve({ item, issue, site, change }) {
           url: action?.url || url,
           verified,
           omit: omitting,
-        }),
-      )
+        })
+        if (also && verified) {
+          const unique = new Map(matches.map((row) => [row.action.id, row.item.id]))
+          for (const id of unique.values())
+            resolveImport(d, id, { verified, url: action.url })
+        }
+      })
     } catch (e) {
       report(e.message)
     }
@@ -155,8 +189,8 @@ function Resolve({ item, issue, site, change }) {
     <div className="migration-fix">
       {action ? (
         <p>
-          This button was imported. Open it to check the destination. You can also edit the button
-          on the page.
+          Open the link and check the destination before confirming.
+          {shared > 1 && ' This button is shared across ' + shared + ' checks.'}
         </p>
       ) : (
         <>
@@ -227,12 +261,30 @@ function Resolve({ item, issue, site, change }) {
             <p className="warn">Enter a working link or page address.</p>
           ) : (
             link && (
-              <Check value={verified} set={check}>
+              <Check
+                value={verified}
+                set={(yes) => {
+                  check(yes)
+                  include(false)
+                }}
+              >
                 {internal
                   ? 'I checked the page at ' + link
                   : 'I tested this destination and it works.'}
               </Check>
             )
+          )}
+          {verified && matches.length > 0 && (
+            <Check value={also} set={include}>
+              <span>
+                Also confirm {count(matches.length, 'other check')} for this exact address
+                {matches.map((row) => (
+                  <small className="migration-location" key={row.item.id}>
+                    {row.issue.message}
+                  </small>
+                ))}
+              </span>
+            </Check>
           )}
         </>
       )}
@@ -260,11 +312,72 @@ function Resolve({ item, issue, site, change }) {
   )
 }
 
-export function MigrationReview({ site, change }) {
+function MissingPhotos({ photos, change }) {
+  const [selected, select] = useState(new Set())
+  const chosen = photos.filter((row) => selected.has(row.item.id))
+  const all = chosen.length === photos.length
+  function leaveOut() {
+    const ids = new Set(chosen.map((row) => row.item.id))
+    change((draft) => {
+      for (const item of draft.migration.checks) {
+        if (item.kind === 'Photo' && !item.actionId && ids.has(item.id)) item.omitted = true
+      }
+    })
+    select(new Set())
+  }
+  return (
+    <details className="migration-photos">
+      <summary>Choose missing photos to leave out ({photos.length})</summary>
+      <p>Only selected photos will be left out. To upload replacements, use Review item below.</p>
+      <Check value={all} set={(yes) => select(new Set(yes ? photos.map((r) => r.item.id) : []))}>
+        Select all {count(photos.length, 'missing photo')}
+      </Check>
+      <div className="migration-options">
+        {photos.map(({ item, page, section }, i) => (
+          <Check
+            key={item.id}
+            value={selected.has(item.id)}
+            set={(yes) => {
+              const next = new Set(selected)
+              if (yes) next.add(item.id)
+              else next.delete(item.id)
+              select(next)
+            }}
+          >
+            <span>
+              {i + 1}. {item.label}
+              <small className="migration-location">
+                {page.name}{section && ' · ' + summary(section)}
+              </small>
+            </span>
+          </Check>
+        ))}
+      </div>
+      <Btn className="border" disabled={!chosen.length} onClick={leaveOut}>
+        Leave out {count(chosen.length, 'selected photo')}
+      </Btn>
+    </details>
+  )
+}
+
+export function MigrationReview({ site, change, preview = false }) {
   const [limit, show] = useState(6)
   const [selected, select] = useState('')
   if (!site.migration) return null
   const issues = migrationIssues(site)
+  const checks = new Map(site.migration.checks.map((item) => [item.id, item]))
+  const pages = new Map(site.pages.map((page) => [page.id, page]))
+  const actions = new Map(site.actions.map((action) => [action.id, action]))
+  const pending = issues.map((issue) => {
+    const item = checks.get(issue.migrationId)
+    const page = pages.get(item.pageId)
+    const section = page.sections.find((s) => s.id === item.sectionId)
+    return { issue, item, page, section, action: actions.get(issue.actionId) }
+  })
+  const photos = pending.filter(({ item }) => item.kind === 'Photo' && !item.actionId)
+  const omitted = site.migration.checks.filter(
+    (item) => item.kind === 'Photo' && item.omitted && pages.has(item.pageId),
+  )
   return (
     <section className="migration">
       <style>{styles}</style>
@@ -273,8 +386,31 @@ export function MigrationReview({ site, change }) {
           ? 'Import · ' + count(issues.length, 'item') + ' to review'
           : 'Import review complete'}
       </b>
-      {issues.slice(0, limit).map((issue) => {
-        const item = site.migration.checks.find((x) => x.id === issue.migrationId)
+      {photos.length > 0 && issues.length > photos.length && (
+        <small className="migration-location">
+          {count(issues.length - photos.length, 'connection')} ·{' '}
+          {count(photos.length, 'missing photo')}
+        </small>
+      )}
+      {photos.length > 1 && <MissingPhotos photos={photos} change={change} />}
+      {omitted.length > 0 && (
+        <div className="row between migration-entry">
+          <span>{count(omitted.length, 'missing photo')} left out</span>
+          <Btn
+            className="border"
+            onClick={() =>
+              change((draft) => {
+                for (const item of draft.migration.checks) {
+                  if (item.kind === 'Photo' && pages.has(item.pageId)) delete item.omitted
+                }
+              })
+            }
+          >
+            Reopen photo checks
+          </Btn>
+        </div>
+      )}
+      {pending.slice(0, limit).map(({ issue, item, action }) => {
         const open = selected === item.id
         return (
           <div className="migration-entry" key={item.id}>
@@ -288,12 +424,23 @@ export function MigrationReview({ site, change }) {
                 {open ? 'Cancel' : 'Review item'}
               </Btn>
             </div>
-            {open && <Resolve site={site} item={item} issue={issue} change={change} />}
+            {open && (
+              <Resolve
+                key={action?.url}
+                site={site}
+                item={item}
+                issue={issue}
+                change={change}
+                pending={pending}
+              />
+            )}
           </div>
         )
       })}
-      {issues.length > limit && <Btn onClick={() => show(limit + 6)}>Show more items</Btn>}
-      <Comparison site={site} />
+      {issues.length > limit && (
+        <Btn onClick={() => show(limit + 6)}>Show more items ({issues.length - limit} left)</Btn>
+      )}
+      {!preview && <Comparison site={site} />}
     </section>
   )
 }

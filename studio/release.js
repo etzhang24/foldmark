@@ -217,6 +217,9 @@ export function audit(site, today = localDay()) {
     if (a.status === 'closed') continue
     const url = safeLink(a.url, site)
     if (!url) error(`Connect “${name}” to a valid page or link, or close the action.`, ctx)
+    else if (url.startsWith('/') && url.includes('#foldmark-') &&
+      !site.pages.find(p=>p.path===url.split('#')[0])?.sections.some(s=>!s.hidden && 'foldmark-'+s.id===url.split('#')[1]))
+      error(`Choose a visible section for “${name}”.`, ctx)
     else if (url === site.pages.find((p) => p.id === ctx.pageId)?.path)
       warn(`“${name}” returns to the same page. Check where visitors should go.`, ctx)
     else if (!url.startsWith('/') && !a.checked && !pendingActions.has(a.id))

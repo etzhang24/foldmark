@@ -25,6 +25,8 @@ For one named event use event, never move, edit or schedule. Mode add creates a 
 {"op":"show","collection":"Programs"} (add a view of an existing collection)
 {"op":"banner","text":"Registration is open",["start":"YYYY-MM-DD"],["end":"YYYY-MM-DD"],["page":"Home"]}
 {"op":"insert","type":"text","title":"Where to find us",["body":"..."],["page":"Home"]}
+style changes the whole site only on request. Use dark accent and light paper (#RRGGBB, contrast 4.5+) and/or heading font. sectionStyle changes one section. Use layout grid/list for collections, left (text first)/right (photo first)/center elsewhere. Prefer sectionStyle over coordinates.
+For phone-only edit set device phone and use only x,y,w,size or image ratio. Device desktop is the default. Words and colors are shared.
 {"op":"edit",["element":"selected"],["text":"New headline"],["frame":{"bold":true}],["resize":"larger"],["placement":"right"],["section":"…"],["page":"…"]}
 {"op":"box","type":"text","text":"Open on Saturdays",["frame":{"align":"center"}],["section":"…"],["page":"…"]}
 {"op":"box","type":"button","text":"Learn more","url":"/programs",["section":"…"],["page":"…"]} (use an existing page path or a supplied HTTPS URL)
@@ -57,15 +59,13 @@ const spec = { label: line, type: z.enum(['image', 'text', 'date', 'link']) }
 const optionalPage = { page: line.optional() }
 const at = { ...optionalPage, section: line.optional() }
 const alignment = z.enum(['left', 'center', 'right'])
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 const frame = z.strictObject({
   x: z.number().min(0).max(96).optional(),
   y: z.number().min(0).max(200).optional(),
   w: z.number().min(4).max(100).optional(),
   size: z.number().min(0.5).max(3).optional(),
-  color: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .optional(),
+  color: hex.optional(),
   align: alignment.optional(),
   font: z.enum(['sans', 'serif']).optional(),
   radius: z.number().min(0).max(100).optional(),
@@ -116,8 +116,21 @@ export const tools = z
         title: line,
         body: prose.optional(),
       }),
+      tool('style', {
+        accent: hex.optional(),
+        paper: hex.optional(),
+        font: z.enum(['serif', 'sans']).optional(),
+      }),
+      tool('sectionStyle', {
+        ...at,
+        tone: z.enum(['paper', 'white', 'accent', 'tint']).optional(),
+        layout: z.enum(['left', 'center', 'right', 'grid', 'list']).optional(),
+        space: z.enum(['tight', 'normal', 'airy']).optional(),
+        size: z.number().min(0.5).max(2).optional(),
+      }),
       tool('edit', {
         ...at,
+        device: z.enum(['desktop', 'phone']).optional(),
         element: line.optional(),
         text: prose.optional(),
         frame: frame.optional(),
@@ -263,7 +276,14 @@ function cardField(site, section, key) {
 
 function setFrame(section, key, type, op) {
   const patch = { ...op.frame }
-  const prior = section.frames?.[key] || {}
+  const phone = op.device === 'phone'
+  const frameKey = phone ? 'm_' + key : key
+  const prior = section.frames?.[frameKey] || {}
+  if (
+    phone &&
+    (op.text || Object.keys(patch).some((k) => !['x', 'y', 'w', 'size', 'ratio'].includes(k)))
+  )
+    fail('Phone edits can change position, size or crop. Text and other styles are shared.')
   const image = type === 'image'
   if (
     image &&
@@ -275,15 +295,21 @@ function setFrame(section, key, type, op) {
     const prop = image ? 'w' : 'size'
     if (patch[prop] !== undefined) fail('Specify one size change for this element.')
     const scale = op.resize === 'larger' ? 1.2 : 1 / 1.2
-    const value = (prior[prop] ?? (image ? 44 : 1)) * scale
+    const inheritedSize = phone ? section.frames?.[key]?.size : undefined
+    const value = (prior[prop] ?? (image ? (phone ? 100 : 44) : inheritedSize ?? 1)) * scale
     patch[prop] = Math.max(image ? 4 : 0.5, Math.min(image ? 100 : 3, +value.toFixed(2)))
   }
+  // On narrow screens a piece in normal flow ignores width until positioned.
+  if (phone && op.placement && patch.w == null && prior.w == null)
+    patch.w = type === 'button' ? 26 : image ? 44 : 52
   const width = patch.w ?? prior.w
   if (op.placement) {
     if (patch.x !== undefined) fail('Choose one horizontal position for this element.')
     const room = 100 - (width ?? (type === 'button' ? 26 : 44))
     patch.x = { left: 0, center: room / 2, right: room }[op.placement]
   }
+  if (phone && patch.w != null && patch.x == null && prior.x == null && prior.y == null)
+    patch.x = 0
   if (section.type === 'faq' && ['x', 'y', 'w', 'layer'].some((k) => patch[k] !== undefined))
     fail('Choose a section outside the FAQ to position elements freely.')
   if (width !== undefined && (patch.x ?? prior.x ?? 0) + width > 100.0001) {
@@ -293,8 +319,32 @@ function setFrame(section, key, type, op) {
   }
   if (!Object.keys(patch).length) return false
   section.frames ??= {}
-  section.frames[key] = { ...prior, ...patch }
+  section.frames[frameKey] = { ...prior, ...patch }
   return true
+}
+
+// Match the actual section backgrounds in site.css, including the 10% tint.
+function checkPalette(site, sections) {
+  const rgb = (color) => color.slice(1).match(/../g).map((v) => parseInt(v, 16))
+  const luminance = (channels) =>
+    channels.reduce((sum, byte, i) => {
+      const c = byte / 255
+      const linear = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      return sum + linear * [0.2126, 0.7152, 0.0722][i]
+    }, 0)
+  const accent = rgb(site.accent)
+  const paper = rgb(site.paper)
+  const backgrounds = {
+    white: [255, 255, 255],
+    tint: paper.map((v, i) => v * 0.9 + accent[i] * 0.1),
+  }
+  const a = luminance(accent) + 0.05
+  const tones = new Set(['paper', ...sections.map((s) => s.tone)])
+  for (const tone of tones) {
+    const b = luminance(backgrounds[tone] || paper) + 0.05
+    if (Math.max(a, b) / Math.min(a, b) < 4.5)
+      fail('The colors are too close to read. Try a darker accent or lighter background.')
+  }
 }
 
 const eventTitle = ({ name, date, time }) => [name, date, time].filter(Boolean).join(' · ')
@@ -521,6 +571,8 @@ export function execute(site, pageId, sectionId, ops, selectedElement = '') {
     )
   const draft = schema.parse(site)
   const steps = []
+  const changedTones = []
+  let changedPalette = false
   const pendingDestinations = new Set()
   let page = draft.pages.find((p) => p.id === pageId) || draft.pages[0]
   let current = page.sections.find((s) => s.id === sectionId)
@@ -551,6 +603,52 @@ export function execute(site, pageId, sectionId, ops, selectedElement = '') {
   for (const op of parsed.data) {
     if (op.page) selectPage(find(draft.pages, op.page, 'page'))
     switch (op.op) {
+      case 'style': {
+        const { accent, paper, font } = op
+        if (!accent && !paper && !font) fail('Choose a site color or heading font.')
+        if (accent || paper) changedPalette = true
+        const changes = []
+        if (accent) {
+          draft.accent = accent
+          changes.push('accent ' + accent)
+        }
+        if (paper) {
+          draft.paper = paper
+          changes.push('background ' + paper)
+        }
+        if (font) {
+          draft.font = font
+          changes.push((font === 'serif' ? 'serif' : 'sans serif') + ' headings')
+        }
+        steps.push('Update every page with ' + changes.join(', ') + '.')
+        break
+      }
+      case 'sectionStyle': {
+        current = matchSection(op.section)
+        if (op.layout && (current.type === 'collection') !== ['grid', 'list'].includes(op.layout))
+          fail('Choose grid or list for collections and left, right or center for other sections.')
+        const changes = []
+        for (const k of ['layout', 'tone', 'space', 'size']) {
+          if (op[k] == null) continue
+          current[k] = op[k]
+          const label = { layout: 'layout', tone: 'background', space: 'spacing' }[k]
+          changes.push(
+            k === 'size' ? 'heading size ' + Math.round(op.size * 100) + '%' : op[k] + ' ' + label,
+          )
+        }
+        if (!changes.length) fail('Choose a layout, background, spacing or heading size.')
+        if (op.tone) changedTones.push(current)
+        steps.push(
+          'Update “' +
+            (current.title || current.type) +
+            '” on ' +
+            page.name +
+            ' with ' +
+            changes.join(', ') +
+            '.',
+        )
+        break
+      }
       case 'event': {
         let task = op
         if (op.mode === 'update' && /^(?:this|that|selected|the selected) event$/i.test(op.name)) {
@@ -615,7 +713,8 @@ export function execute(site, pageId, sectionId, ops, selectedElement = '') {
           card && op.text
             ? ' This changes the record everywhere ' + card.collection.name + ' appears.'
             : ''
-        const label = 'the ' + name + ' on ' + page.name
+        const label =
+          'the ' + name + ' on ' + page.name + (op.device === 'phone' ? ' for phones' : '')
         if (op.text)
           steps.push(
             'Change ' +
@@ -879,6 +978,8 @@ export function execute(site, pageId, sectionId, ops, selectedElement = '') {
       }
     }
   }
+  if (changedPalette || changedTones.length)
+    checkPalette(draft, changedPalette ? draft.pages.flatMap((p) => p.sections) : changedTones)
   for (const action of draft.actions)
     if (pendingDestinations.has(action.id))
       steps.push('Connect “' + action.label + '” to a destination before sharing.')

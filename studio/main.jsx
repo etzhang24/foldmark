@@ -28,6 +28,9 @@ import arrangeCss from './arrange.css'
 import panelCss from './panel.css'
 import { teamHost } from './store.js'
 import { Welcome, Tour } from './Tour.jsx'
+import { visualRun } from './visualAgent.js'
+import { captureViews } from './visualCapture.jsx'
+import { Views, Progress, VisualReview, visualCss, spacingReview } from './VisualReview.jsx'
 import tourCss from './tour.css'
 const demo =
   !document.getElementById('initial-site') &&
@@ -67,7 +70,7 @@ const prompts = [
 ]
 const h = document.createElement('style')
 h.textContent =
-  publicStyle + css + tourCss + panelCss + arrangeCss + updatesCss + modeCss + cloudCss
+  publicStyle + css + tourCss + panelCss + arrangeCss + updatesCss + modeCss + cloudCss + visualCss
 document.head.append(h)
 function Studio({ initial, history, fresh }) {
   const [welcome, greet] = useState(demo && location.hash !== '#editor'),
@@ -112,6 +115,19 @@ function Studio({ initial, history, fresh }) {
     displayed = find(doc.pages, draft?.pageId) || page,
     day = (preview && date) || localDay()
   const section = find(page.sections, nav.sid)
+  const job = useRef()
+  const [vision, setVision] = useState(true)
+  const [trace, setTrace] = useState(null)
+  const [inspect, setInspect] = useState(null)
+  useEffect(() => setInspect(null), [site, page.id, nav.sid, nav.id])
+  function cancelReview() {
+    job.current?.abort()
+    request.current++
+    setTrace(null)
+    setInspect(null)
+    wait(false)
+  }
+  const visionCheck = <Check value={vision} set={setVision}>Review desktop and phone previews</Check>
   function notify(message) {
     clearTimeout(timer.current)
     msg(message)
@@ -184,8 +200,7 @@ function Studio({ initial, history, fresh }) {
     else dialog('review')
   }
   function reset() {
-    request.current++
-    wait(false)
+    cancelReview()
     propose(null)
     report('')
     panel(rootPanel())
@@ -249,6 +264,7 @@ function Studio({ initial, history, fresh }) {
     switchMode(false)
     write('')
     setSite(valid)
+    if (valid.migration) notify('Draft ready. Select text to edit it, then choose Review to export.')
     pageTo(valid.pages[0].id)
     if (pad.current) pad.current.scrollTop = 0
     undo.current = []
@@ -325,6 +341,7 @@ function Studio({ initial, history, fresh }) {
       }
       if (
         e.key.toLowerCase() === 'z' &&
+        !thinking &&
         !draft &&
         !preview &&
         !e.target.closest('input,textarea,[contenteditable]')
@@ -431,10 +448,32 @@ function Studio({ initial, history, fresh }) {
   function openBuilder() {
     show({ id: 'builder', sid: nav.sid, eid: nav.eid })
   }
-  async function build(p, forceLocal = false) {
+  async function checkLayout() {
+    if (thinking) return
+    cancelReview()
+    const token = request.current
+    const control = job.current = new AbortController()
+    wait(true)
+    report('')
+    setTrace({phase:'capture'})
+    try {
+      const views = await captureViews({site, pageId:page.id, sectionId:nav.sid, day, signal:control.signal})
+      if (request.current === token) setInspect(views)
+    } catch(e) {
+      if (request.current === token) report(e.message)
+    } finally {
+      if (request.current === token) {
+        wait(false)
+        setTrace(null)
+      }
+    }
+  }
+  async function build(p, forceLocal = false, spacing = '') {
     if (!p.trim() || thinking) return
     if (step && (step !== 2 || p !== prompts[3])) guide(0)
-    const token = ++request.current
+    cancelReview()
+    const token = request.current
+    const {signal} = job.current = new AbortController()
     wait(true)
     report('')
     write(p)
@@ -463,12 +502,18 @@ function Studio({ initial, history, fresh }) {
         buttons: site.actions.map(({ id, label }) => ({ id, label })),
       }
       const online = cloud && !forceLocal
-      const result = online
-        ? execute(
+      const result = (online && teamHost && vision) || spacing
+        ? await visualRun({
+            site, pageId: page.id, sectionId:nav.sid, elementId:nav.eid, day,
+            prompt:p, signal, capture:captureViews,
+            ask:spacing ? spacingReview(spacing) : (data,signal)=>api('plan', data, 'POST', code, signal),
+            progress:next=>{if(token===request.current) setTrace(next)}
+          })
+        : online ? execute(
             site,
             page.id,
             nav.sid,
-            (await api('plan', { prompt: p, context }, 'POST', code)).ops,
+            (await api('plan', { prompt: p, context }, 'POST', code, signal)).ops,
             nav.eid,
           )
         : plan(site, page.id, nav.sid, p, nav.eid)
@@ -494,7 +539,7 @@ function Studio({ initial, history, fresh }) {
         report(e.message || 'Please try a smaller change.')
       }
     } finally {
-      if (token === request.current) wait(false)
+      if (token === request.current) { wait(false); setTrace(null) }
     }
   }
   function apply() {
@@ -840,7 +885,7 @@ function Studio({ initial, history, fresh }) {
             </Btn>
           ) : (
             <Btn className="primary" label="Review" onClick={() => dialog('review')}>
-              Review <I n="arrow" size={15} />
+              Review<span className="exportName"> &amp; export</span> <I n="arrow" size={15} />
             </Btn>
           )}
         </div>
@@ -938,7 +983,9 @@ function Studio({ initial, history, fresh }) {
                     {draft ? (
                       <>
                         {draft.online && <small>Proposed by OpenAI · {status.model}</small>}
+                        {!draft.online && draft.visual && <small>Local layout check</small>}
                         <p>{prompt}</p>
+                        {draft.visual && <VisualReview result={draft.visual}/>}
                         <ol>
                           {draft.steps.map((s, i) => (
                             <li key={i}>{s}</li>
@@ -961,7 +1008,7 @@ function Studio({ initial, history, fresh }) {
                         </Btn>
                       </>
                     ) : thinking ? (
-                      <p>Preparing a preview…</p>
+                      <Progress trace={trace} cancel={cancelReview}/>
                     ) : (
                       <>
                         {builder(true)}
@@ -983,13 +1030,32 @@ function Studio({ initial, history, fresh }) {
                             Send my request and page outline to {status.provider} for planning
                           </Check>
                         )}
+                        {teamHost && cloud && visionCheck}
                         {teamHost && (
                           <p className="hint">
                             {cloud
-                              ? 'OpenAI sees the request, selected text and site outline. Check facts before applying.'
+                              ? vision ? 'OpenAI reviews the visible text and images on both layouts, then checks its work. Up to three passes.'
+                                : 'OpenAI sees the request, selected text and site outline. Check facts before applying.'
                               : 'Local commands use built-in rules. Choose Team AI for natural-language requests.'}
                           </p>
                         )}
+                        <div className="vcheck">
+                          <Btn className="border full" i="eye" onClick={checkLayout}>Check layout</Btn>
+                          <small>See both screen sizes on this device. Nothing is sent.</small>
+                          {inspect && <>
+                            <Views views={inspect}/>
+                            <p>Try different spacing for the {section ? 'selected' : 'first visible'} section.</p>
+                            <div className="vtabs">
+                              <button onClick={()=>build('Use more compact spacing',true,'tight')}>Compact</button>
+                              <button onClick={()=>build('Leave more space around the content',true,'airy')}>Roomy</button>
+                            </div>
+                            {cloud && <Btn className="primary full" onClick={()=>{
+                              setVision(true)
+                              write('Improve the layout on desktop and phone. Fix any text overlap and awkward spacing. Keep the wording and links intact.')
+                              side.current.scrollTop=0
+                            }}>Prepare a visual request</Btn>}
+                          </>}
+                        </div>
                         <h4>Try a change</h4>
                         {nav.eid && (
                           <button className="example" onClick={() => build('Make this bigger')}>
@@ -1144,15 +1210,17 @@ function Studio({ initial, history, fresh }) {
       {popup === 'access' && (
         <Modal title="Team AI" close={close}>
           <p>
-            Ask OpenAI to work on the selected text, arrange an image or build a section. Each
-            change opens for review first.
+            Describe the result you want. Foldmark can try changes on a copy, review both
+            screen sizes and refine the layout. You decide what to apply.
           </p>
           <div className="summary">
             <b>{status.model || 'OpenAI'} · Columbia Software Solutions</b>
             <p>
-              Your request, selected text and a brief site outline go to OpenAI. Leave out
-              confidential information.
+              OpenAI receives your request, selected text and site outline. Leave out confidential information.
             </p>
+            {visionCheck}
+            {vision && <p>Up to three requests include images of the draft page as visitors would see it,
+              including visible photos, text and list entries. Turn this off for text-only planning.</p>}
           </div>
           {cloud ? (
             <Btn
@@ -1259,6 +1327,9 @@ function Studio({ initial, history, fresh }) {
           </Btn>
           <Btn className="full" i="folder" onClick={() => dialog('import')}>
             Open or import a site
+          </Btn>
+          <Btn className="full" i="download" onClick={()=>dialog('review')}>
+            Review and export website
           </Btn>
           <Btn className="full" i="download" onClick={download}>
             Save project file

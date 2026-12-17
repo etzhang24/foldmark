@@ -924,3 +924,7 @@ a.out {
     gap: 2px;
   }
 }
+
+.pageChoices {display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:4px 10px;max-height:180px;overflow:auto;margin:8px 0}
+.pageChoices label.check {margin:0;padding:6px 0;overflow-wrap:anywhere}
+@media (max-width:1050px){.exportName{display:none}}

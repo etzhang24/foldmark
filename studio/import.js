@@ -77,6 +77,8 @@ function documentInfo(root, base, name = '') {
         .querySelector(`meta[name="${key}" i],meta[property="${key}" i]`)
         ?.getAttribute('content'),
     )
+  // Animated headings often pair accessible text with a decorative duplicate.
+  root.querySelectorAll('h1 [aria-hidden=true],h2 [aria-hidden=true]').forEach(el => el.remove())
   const title = content(root.querySelector('title'))
   const site =
     meta('og:site_name') ||
@@ -129,10 +131,22 @@ function prepareRoute(site, doc, paths) {
   return page
 }
 
-const signup = /sign[ _-]?up|register|registration|volunteer|enroll|join|rsvp|book(?:ing)?\b/i
+const signup = /sign[ _-]?up|register|registration|volunteer|enroll|\bjoin|rsvp|\bbook(?:ing)?\b/i
 const donation = /donat|give\b|giving|contribute|payment|checkout/i
-const linkLabel = (el) =>
-  content(el) || el.getAttribute('aria-label') || el.querySelector('img')?.getAttribute('alt')
+const linkLabel = (el) => {
+  const heading = el.querySelector('h2,h3,h4')
+  const label = content(heading) || content(el) || el.getAttribute('aria-label') || el.querySelector('img')?.getAttribute('alt') || ''
+  return text(label.replace(/[↗→»]+$/u,''))
+}
+const readable = (el) => {
+  // Keep neighboring blocks and visual statistics separated without splitting words.
+  const copy = el.cloneNode(true)
+  for (const n of copy.querySelectorAll('br,p,div,li,span.block,address,dt,dd')) {
+    n.before(' ')
+    n.after(' ')
+  }
+  return content(copy)
+}
 
 // Take an inventory before simplifying the page. Compare elements by identity
 // rather than URL so that dropping one of two placements remains detectable.
@@ -195,6 +209,16 @@ function inventory(site, doc, page) {
     el.remove()
   }
   root.querySelectorAll('input,textarea,select').forEach((el) => el.remove())
+  // The header brand is a single design element, even when it uses separate
+  // icon and wordmark files. Reuse one mark and the editable site name.
+  const brand = [...root.querySelectorAll('header a[href]')].find(a =>
+    ['/',doc.base].includes(a.getAttribute('href')) && a.querySelector('img'))
+  if (brand) {
+    const variants = [...brand.querySelectorAll('img')].filter(img=>
+      !img.alt || /logo|wordmark|brand/i.test(img.getAttribute('src') || ''))
+    const mark = variants.find(img=>/logo-mark|icon/i.test(img.getAttribute('src') || '')) || variants[0]
+    for (const img of variants) if(img!==mark) img.remove()
+  }
   const anchors = [...root.querySelectorAll('a[href]')]
   const images = [...root.querySelectorAll('img')]
   summary.links = anchors.length
@@ -244,15 +268,16 @@ function inventory(site, doc, page) {
 function toolsFor(site, doc, paths, photos, budget, page) {
   const report = inventory(site, doc, page)
   function action(label, href) {
-    if (!href || href.startsWith('#')) return ''
+    if (!href || href === '#') return ''
     if (/^tel:/i.test(href)) href = href.replace(/\s+/g, '')
     const url = urlOf(href, doc.base)
     const path = url && paths.get(url.origin + url.pathname.replace(/\/$/, '') + url.search)
-    // Original in-page anchors no longer point to a real section in Foldmark.
-    if (path && url.hash) return ''
+    // Resolve these after all pages have been built. Never paste untrusted
+    // markup IDs into the editor DOM or make up links for missing targets.
+    if (path && url.hash && !paths.fragments?.get(path)?.has(decode(url.hash.slice(1)))) return ''
     const dest =
       url && !url.username && !url.password && (path || !url.hostname.endsWith('.invalid'))
-        ? safeLink(path || url.href, site)
+        ? safeLink(path ? path + url.hash : url.href, site)
         : ''
     if (!dest) {
       return ''
@@ -266,8 +291,13 @@ function toolsFor(site, doc, paths, photos, budget, page) {
     return a.id
   }
   function link(el) {
+    if (report.kept.has(el)) return report.kept.get(el)
     const id = action(linkLabel(el), el.getAttribute('href')?.trim())
-    if (id) report.kept.set(el, id)
+    if (id) {
+      report.kept.set(el, id)
+      const a = site.actions.find(x=>x.id===id)
+      if (a.url.startsWith('/') && a.url.includes('#')) paths.pending.push({el, id, page, report})
+    }
     return id
   }
   function picture(el) {
@@ -288,7 +318,13 @@ function toolsFor(site, doc, paths, photos, budget, page) {
 const titleSelector = 'h1,h2,h3,h4,h5,h6,[itemprop=name],.name,.title,summary,strong,b'
 function cardTitle(el) {
   if (!el || !el.matches('article,li,div,section,a,details,figure')) return null
-  const title = el.querySelector(titleSelector)
+  let title = el.querySelector(titleSelector)
+  // Staff cards commonly use one paragraph for the name and one for the role.
+  if (!title && el.matches('li,article') && el.querySelector('img') &&
+      el.querySelectorAll(':scope > p').length >= 2) {
+    const candidate = el.querySelector(':scope > p')
+    if (content(candidate).length <= 90) title = candidate
+  }
   if (!title || !content(title) || el.querySelectorAll('a[href]').length > 1) return null
   // Do not collapse entire independent chapters or a set of page sections.
   if (
@@ -318,7 +354,7 @@ function cardData(el, kit) {
     if (zone) hour += ' UTC' + (zone === 'Z' ? '' : zone)
   }
   const copy = el.cloneNode(true)
-  copy.querySelector(titleSelector)?.remove()
+  cardTitle(copy)?.remove()
   if (date) copy.querySelector('time[datetime],[itemprop=startDate]')?.remove()
   if (location) copy.querySelector('[itemprop=location],.location')?.remove()
   copy.querySelector('a[href]')?.remove()
@@ -461,6 +497,12 @@ function extract(site, doc, kit) {
   const root = doc.root
   const nav = [...root.querySelectorAll('nav a[href],header a[href],[role=navigation] a[href]')]
   const extras = new Set()
+  const mark = root.querySelector('header a[href="/"] img')
+  if (mark) {
+    const {image} = kit.picture(mark)
+    if (image && !site.logo) site.logo = image
+    if (image && site.logo !== image) kit.report.kept.delete(mark)
+  }
   for (const a of nav) {
     const id = kit.link(a)
     const action = site.actions.find((x) => x.id === id)
@@ -471,7 +513,7 @@ function extract(site, doc, kit) {
     )
       site.navAction = id
     // Imported pages already appear in Foldmark's navigation.
-    else if (id !== site.navAction && !action.url.startsWith('/')) extras.add(id)
+    else if (id !== site.navAction && (!action.url.startsWith('/') || action.url.includes('#'))) extras.add(id)
   }
   root.querySelectorAll('nav,[role=navigation]').forEach((x) => x.remove())
   const footers = [...root.querySelectorAll('footer,[role=contentinfo]')].filter(
@@ -499,6 +541,11 @@ function extract(site, doc, kit) {
     const id = kit.link(a)
     if (!id) return
     if (current.action === id) return
+    if (current.action && !current.image && !current.body && current.type !== 'hero') {
+      current.boxes ||= []
+      if (!current.boxes.some(b=>b.action===id)) current.boxes.push({id:uid(),type:'button',action:id})
+      return
+    }
     if (current.action) flush()
     current.action = id
   }
@@ -539,7 +586,7 @@ function extract(site, doc, kit) {
         }
       }
       if (el.matches('h1,h2,h3,h4,h5,h6')) {
-        flush()
+        if (!current.image || current.title || current.action || current.body) flush()
         current.title = content(el)
         if (el.matches('h1')) current.type = 'hero'
         const a = el.querySelector('a[href]')
@@ -547,7 +594,7 @@ function extract(site, doc, kit) {
       } else if (el.matches('img')) {
         const picture = kit.picture(el)
         if (picture.image) {
-          if (current.image) flush()
+          if (current.image || (current.title && current.body && el.parentElement?.querySelector('h1,h2'))) flush()
           Object.assign(current, picture)
         }
       } else if (el.matches('a[href]') && !el.querySelector('h1,h2,h3,h4,h5,h6')) {
@@ -575,7 +622,7 @@ function extract(site, doc, kit) {
         el.matches('p,blockquote,address,figcaption,li,dt,dd,time') &&
         !el.querySelector('img,li,h1,h2,h3,h4')
       ) {
-        if (content(el) !== content(el.querySelector('a'))) append(content(el))
+        if (content(el) !== content(el.querySelector('a'))) append(readable(el))
         for (const a of el.querySelectorAll('a[href]')) addLink(a)
       } else if (el.children.length) visit(el, depth + 1)
       else append(content(el))
@@ -587,7 +634,10 @@ function extract(site, doc, kit) {
     visit(f)
     flush()
   }
-  for (const section of sections) extras.delete(section.action)
+  for (const section of sections) {
+    extras.delete(section.action)
+    for (const box of section.boxes || []) extras.delete(box.action)
+  }
   if (extras.size) {
     const [action, ...others] = extras
     sections.push(
@@ -646,6 +696,26 @@ function assemble(docs, photos = new Map(), name = '') {
   site.migration = { pages: [], checks: [] }
   const paths = new Map()
   const pages = docs.map((doc) => prepareRoute(site, doc, paths))
+  paths.pending = []
+  paths.fragments = new Map()
+  for (const [i, doc] of docs.entries()) {
+    const targets = new Map()
+    const main = doc.root.querySelector('main,[role=main]') || doc.root
+    const candidates = [...main.querySelectorAll('[id]')]
+    if (main.id) candidates.unshift(main)
+    for (const el of candidates) {
+      if (el.closest('[hidden],[aria-hidden=true],script,form,template,svg,button,iframe')) continue
+      const heading = el.matches('h1,h2,h3,h4,h5,h6') ? el : el.querySelector('h1,h2,h3,h4,h5,h6')
+      const title = content(heading)
+      if (el===main) targets.set(el.id,{first:true})
+      else if (title) targets.set(el.id,{title})
+      // Interactive tabs may use a marker without a heading of its own.
+      // Keep these pointing to the working original on a public import.
+      else if (urlOf(doc.base)?.origin !== urlOf(local).origin)
+        targets.set(el.id,{source:true})
+    }
+    paths.fragments.set(pages[i].path,targets)
+  }
   let size = 0
   const budget = { remaining: maxBytes }
   for (const [i, doc] of docs.entries()) {
@@ -654,6 +724,30 @@ function assemble(docs, photos = new Map(), name = '') {
       hint(site, 'A page had no readable HTML. Check blank pages and add missing content.')
     size += JSON.stringify(pages[i]).length
     if (size > maxBytes) fail('The site is too large. Try fewer images or fewer pages.')
+  }
+  const resolved = new Map()
+  for (const {id,page} of paths.pending) {
+    const action = site.actions.find(a=>a.id===id)
+    if (!resolved.has(id)) {
+      const [path, fragment] = action.url.split('#')
+      const index = pages.findIndex(p=>p.path===path)
+      const target = paths.fragments.get(path)?.get(decode(fragment))
+      const destination = pages[index]
+      const section = target?.first ? destination.sections[0] :
+        destination?.sections.find(s=>s.title && s.title===target?.title)
+      if (section) action.url = path + '#foldmark-' + section.id
+      else if (destination && urlOf(docs[index].base)?.origin!==urlOf(local).origin) {
+        action.url = safeLink(new URL('#'+fragment,docs[index].base).href, site)
+        hint(site,'Some interactive sections still link to the original website. Keep that site available until you replace those links.')
+      } else action.url = ''
+      resolved.set(id,action.url)
+    }
+    if (!resolved.get(id)) {
+      const summary = site.migration.pages.find(s=>s.id===page.id)
+      summary.keptLinks--
+      site.migration.checks.push({id:uid(),pageId:page.id,kind:'Link',label:action.label})
+      action.status='closed'
+    }
   }
   if (!pages.some((page) => page.sections.length))
     fail('There was no readable content. Try a saved HTML page or the full migration tool.')
@@ -674,28 +768,67 @@ export async function importSource(html, baseURL = '') {
   return assemble([documentInfo(parseHTML(html), baseURL || local)])
 }
 
-async function publicPage(html, address, relay, options) {
-  const root = parseHTML(html)
-  const doc = documentInfo(root, address)
-  if (!options.photos) return assemble([doc])
-  const page = new URL(address)
-  page.search = page.hash = ''
+// Only suggest links in the original navigation. Merely seeing a link never
+// starts a request. Reconfirm membership on the page we actually import.
+function navigationChoices(doc) {
+  const base = new URL(doc.base)
+  const key = (path) => path.replace(/\/$/, '').replace(/\.html?$/i, '').toLowerCase()
+  const seen = new Set(['', '/index', key(base.pathname)])
+  const choices = []
+  for (const link of doc.root.querySelectorAll('nav a[href],header a[href],[role=navigation] a[href]')) {
+    if (
+      link.closest('template,noscript,svg,[hidden],[aria-hidden="true"],form') ||
+      link.hasAttribute('download')
+    ) continue
+    const raw = link.getAttribute('href').trim()
+    if (!raw || /[?#%\\\x00-\x1f]/.test(raw) || raw.split('/').some((part) => part === '..')) continue
+    const url = urlOf(raw, base)
+    if (
+      !url || url.origin !== base.origin || url.username || url.password ||
+      !/^\/[a-z0-9][a-z0-9_-]{0,69}(?:\.html?)?\/?$/i.test(url.pathname)
+    ) continue
+    const id = key(url.pathname)
+    const name = clipped(linkLabel(link), 100)
+    if (
+      !name || seen.has(id) ||
+      /(?:^|[-_/])(?:privacy|cookies?|legal|terms|conditions|polic(?:y|ies)|disclaimer|accessibility|copyright|admin|administrator|dashboard|cms|manage|editor|edit|preview|login|logout|log-in|log-out|sign-in|sign-out|signin|signout|account|auth|password|portal|api|cart|checkout|search|sitemap|download|uploads?|assets?|scripts?|wp|404)(?:$|[-_])/i.test(id) ||
+      /\b(?:privacy|cookies?|terms|legal|admin|log ?in|sign ?in|sign ?out|log ?out|download)\b/i.test(name)
+    ) continue
+    seen.add(id)
+    choices.push({ url: url.href, name })
+    if (choices.length === 40) break
+  }
+  return choices
+}
+
+async function publicSite(entries, options) {
+  const docs = entries.map((entry) => entry.doc)
+  if (!options.photos) return assemble(docs)
   const placements = new Map()
   const urls = new Set()
-  for (const el of root.querySelectorAll('img')) {
-    if (el.closest('form,nav,template,noscript,svg,[hidden],[aria-hidden="true"]')) continue
-    const url =
-      publicPhotoURL(el.getAttribute('data-src'), page.href) ||
-      publicPhotoURL(el.getAttribute('src'), page.href)
-    if (!url || (urls.size >= 70 && !urls.has(url))) continue
-    urls.add(url)
-    placements.set(el, url)
+  // Preserve route order but give staff portraits priority over archive
+  // thumbnails and repeated banners when the project reaches its limit.
+  const isTeam = (doc) => /(?:^|[-_ /])(staff|team|people|leadership)(?:$|[-_ ./])/i.test(
+    new URL(doc.base).pathname + ' ' + doc.name,
+  )
+  const priority = [...docs].sort((a, b) => Number(isTeam(b)) - Number(isTeam(a)))
+  for (const { root, base } of priority) {
+    for (const el of root.querySelectorAll('img')) {
+      if (el.closest('form,nav,template,noscript,svg,[hidden],[aria-hidden="true"]')) continue
+      const url =
+        publicPhotoURL(el.getAttribute('data-src'), base) ||
+        publicPhotoURL(el.getAttribute('src'), base)
+      if (!url || (urls.size >= 70 && !urls.has(url))) continue
+      urls.add(url)
+      placements.set(el, url)
+    }
   }
   const photos = new Map()
   if (urls.size) {
-    const files = await copyPublicPhotos([...urls], page.href, relay, options.progress)
-    // Count repeated placements too. Leave headroom for the rest of a
-    // shared project, and report any skipped placements in the normal review.
+    const page = new URL(docs[0].base)
+    page.search = page.hash = ''
+    const files = await copyPublicPhotos([...urls], page.href, entries[0].relay, options.progress)
+    // Repeated placements consume shared project space, even when fetched once.
     let remaining = 4_600_000
     for (const [el, url] of placements) {
       const data = files.get(url)
@@ -705,14 +838,13 @@ async function publicPage(html, address, relay, options) {
       }
     }
   }
-  const site = assemble([doc], photos)
-  const { keptPhotos, photos: total } = site.migration.pages[0]
-  if (keptPhotos < total)
+  const site = assemble(docs, photos)
+  if (site.migration.pages.some((p) => p.keptPhotos < p.photos))
     hint(site, 'Some photos need review. Add missing photos from your files or mark them to leave out.')
   return site
 }
 
-export async function importUrl(input, api, options = {}) {
+async function readPublicPage(input, api) {
   let address = text(input)
   if (!address) fail('Enter a public website address.')
   if (!address.includes('://')) address = 'https://' + address
@@ -743,8 +875,8 @@ export async function importUrl(input, api, options = {}) {
       let response
       try {
         response = await api('import', { url: url.origin + url.pathname })
-      } catch {
-        // A missing endpoint or an unapproved site still supports saved HTML.
+      } catch (error) {
+        if ([413,422,429].includes(error.status)) throw error
       }
       const canonical = response?.url && urlOf(response.url)
       if (
@@ -754,10 +886,10 @@ export async function importUrl(input, api, options = {}) {
         !canonical.port &&
         response.html
       )
-        return publicPage(response.html, canonical.href, api, options)
+        return { doc: documentInfo(parseHTML(response.html), canonical.href), relay: api }
     }
     fail(
-      'This page can’t be read directly. Save the public page as HTML, then choose that file and any photos above.',
+      'This page can’t be read directly. Save the public page as HTML, then use Choose files to open it with any local photos.',
     )
   }
   if (
@@ -778,7 +910,43 @@ export async function importUrl(input, api, options = {}) {
     }
     html += decoder.decode(value, { stream: true })
   }
-  return publicPage(html + decoder.decode(), url.href, undefined, options)
+  return { doc: documentInfo(parseHTML(html + decoder.decode()), url.href) }
+}
+
+export async function importUrl(input, api, options = {}) {
+  const first = await readPublicPage(input, api)
+  if (options.discover) options.discover(navigationChoices(first.doc))
+  return publicSite([first], options)
+}
+
+export async function importPages(firstURL, selectedURLs, api, options = {}) {
+  if (!Array.isArray(selectedURLs) || selectedURLs.length > 7)
+    fail('Choose up to seven additional pages.')
+  const first = await readPublicPage(firstURL, api)
+  const choices = navigationChoices(first.doc)
+  const selected = new Set(selectedURLs)
+  const pages = choices.filter(({ url }) => selected.has(url))
+  if (pages.length !== selected.size)
+    fail('The navigation has changed. Open the first page again and choose pages from its menu.')
+
+  // Only fetch the approved addresses. A failed page must not turn into
+  // a local link to an empty route or prevent importing the other pages.
+  const results = await Promise.all(pages.map(async ({ url, name }) => {
+    try {
+      const entry = await readPublicPage(url, api)
+      if (entry.doc.base.replace(/\/$/, '') !== url.replace(/\/$/, '')) return null
+      entry.doc.name = name
+      return entry
+    } catch {
+      return null
+    }
+  }))
+  const site = await publicSite([first, ...results.filter(Boolean)], options)
+  const skipped = pages.filter((_, i) => !results[i]).map((p) => p.name)
+  if (skipped.length)
+    hint(site, 'Could not import ' + skipped.join(', ') + '. Check the original links or import saved HTML.')
+  options.skipped?.(skipped)
+  return site
 }
 
 function wordpress(xml) {

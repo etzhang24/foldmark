@@ -19,7 +19,7 @@ export const teamHost =
   location.origin === 'https://foldmark.columbia-software-solutions.workers.dev'
     ? 'https://foldmark-builder.columbia-software-solutions.workers.dev'
     : ''
-export async function api(endpoint, data, method = 'POST', code = '') {
+export async function api(endpoint, data, method = 'POST', code = '', signal) {
   const response = await fetch(teamHost + '/api/' + endpoint, {
     redirect: 'error',
     credentials: 'omit',
@@ -31,7 +31,7 @@ export async function api(endpoint, data, method = 'POST', code = '') {
       'Content-Type': 'application/json',
     },
     body: data && JSON.stringify(data),
-    signal: AbortSignal.timeout(65000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(65000)]) : AbortSignal.timeout(65000),
   })
   const result = await response.json()
   if (!response.ok || result.error)

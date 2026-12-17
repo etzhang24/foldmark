@@ -114,7 +114,12 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
       const dest = site.pages.find(
         (p) => p.path.replace(/\/$/, '') === url.split(/[?#]/)[0].replace(/\/$/, ''),
       )
-      if (dest) go(dest.id)
+      if (dest) {
+        go(dest.id)
+        const hash = url.split('#')[1]
+        if (hash?.startsWith('foldmark-')) requestAnimationFrame(() =>
+          document.getElementById(hash)?.scrollIntoView({block:'start'}))
+      }
     }
   }
   function anchor(url, label, cls = '') {
@@ -381,6 +386,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
           return (
             <section
               key={s.id}
+              id={'foldmark-' + s.id}
               data-section={s.id}
               data-start={s.start || undefined}
               data-end={s.end || undefined}
