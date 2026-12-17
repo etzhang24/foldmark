@@ -8,13 +8,26 @@ Edit a headline on the page, drag a photo into place or ask Builder to add heads
 
 [Open the Foldmark demo](https://foldmark.columbia-software-solutions.workers.dev/) hosted by Columbia Software Solutions. Each visitor gets an independent draft in their browser. Try the fictional Eastbank Garden site without signing in.
 
-1. Choose **Start guided tour**. Click “A garden for everyone.” and type a new headline. Drag the blue grip to move it and the corner to resize it.
-2. Choose **Next**, then **Preview change**. Check that the proposal adds search to Home and Programs. Choose **Apply & preview** and search for “stories”.
-3. Choose **Review & save**. A handoff copy lets someone else keep editing. The public ZIP contains the website files for a host. Neither download publishes the site.
+### Run a five-minute practice review
+
+1. Choose **Open editor**. Under **Tasks → Events & signups**, choose **Volunteer morning**. Change the date and time and set **Registration** to **Closed**. The same event changes on Home and Events. Other signups stay open.
+2. Try **Preview**. Open Events, check the order, and return to the editor. For a second route, choose **Builder** and try “Move Volunteer morning to January 9 at 2 pm and close registration for that event only.” Check the proposed date and accept or discard it.
+3. Choose **Review → Start practice review → Open review**. In the new tab use **Comment or approve** to leave a comment, approve, or request changes. The first decision is final. A revision with changes requested needs a new review.
+4. Return to the editor, refresh the review and choose **Publish practice site**. Practice links only work in this browser. Make a second update, approve and publish again, then select **Restore previous release**. This swaps the live copy and keeps the current editing draft intact.
+
+### Work with your team
+
+On the CSS deployment, **Review → Use CSS workspace** accepts the team code without enabling AI. **Save cloud draft** saves the full project, including notes. Keep a copy of the private project key from **Project access & removal**. To move to another browser, use the team code and that key in **Open a draft from another device**. Local changes require another explicit save. Do not store personal or confidential records in the demo.
+
+Use **Create review link** to create a read-only visitor preview with page comments. Anyone with the link can read it, comment or record the first decision. Share it only with the intended reviewer. Only the editor can release the approved copy to a stable public Foldmark URL. Editing the draft after approval requires another review to publish the changes. This service does not connect your custom domain, manage payments or receive form submissions. Use the existing provider's public signup or payment link. 
+
+Private notes, hidden sections, unused records and previous comments stay off the public site. Opt in to show scheduled announcements to reviewers before they start. Published announcements, event archives and button closing dates follow the sharing editor's time zone. Other future sections require a fresh review after their start date. The ZIP uses a different schedule that includes future and expired material and runs in visitors' browsers.
+
+**Update** keeps layout handles off the page. Use Tasks to edit hours, manage staff, check translations, schedule notices, replace photos or work with recurring events. Press **+** beside the page picker for layout choices, including a volunteer page, a searchable English and Spanish resource directory, and services with booking links. **Create a new site** offers nonprofit, business and blank starters.
 
 ### Arrange the page yourself
 
-Choose **Open editor** to skip the tour. Select a section, then use **Text**, **Image** or **Button** above the page to add an element.
+Choose **Open editor → Design** to arrange elements. Select a section, then use **Text**, **Image** or **Button** above the page to add an element.
 
 - **Move and resize.** Select the text or image you want. Drag its blue grip within the section, or focus the grip and use the arrow keys. Drag the side handle to change width or the corner to scale text or resize an image.
 - **Change sections.** Open **Style** and choose **Move to another section**. Fields belonging to a collection entry stay inside its card.
@@ -41,21 +54,21 @@ Open [the local editor](http://127.0.0.1:4317). For a standalone copy, run `npm 
 
 1. In the sample, enter **Add photos to board members** in Builder. Review the plan, apply, and open a person's record. Upload a headshot and give it a description.
 2. In **Content → Events**, edit an event. Both the homepage and Events use that record. In Preview, set a date after the event. It disappears from both pages while remaining in Content.
-3. Try **Create a volunteer page**. Add your approved signup destination, a meeting point, and anything volunteers should bring. A button can be shared across the whole site. It can switch to a waitlist URL or show a message after a closing date.
+3. Try **Create a volunteer page**. Add your approved signup destination, a meeting point, and anything volunteers should bring. A button can be shared across the whole site. Editing one event keeps other registrations intact unless you choose to edit all placements. It can switch to a waitlist URL or show a message after a closing date.
 4. Try **Add a Resources collection with Phone and Address; Make Resources searchable**. Add a second text field for a translated description. A visitor can search across the entries. For a business, try **Add a Services collection with Price and Description**.
 5. In the top-left project menu, choose **Make a handoff copy**. This creates a private, standalone editor containing this draft. Changes to that copy are independent. Use **Save project file** to exchange a smaller JSON file. Import it later to keep editing.
 
 ## Bring an existing site
 
-**Import site** accepts a Foldmark project, a Site Move Kit draft, WordPress XML, pasted HTML, or a batch of saved HTML pages and local JPEG, PNG and WebP files. Select the homepage and the other pages together. An index.html file goes first. Public HTTPS imports read one page where the original host permits cross-origin requests. For a larger capture, the original [migration tool](https://github.com/etzhang24/foldmark/tree/afef9a7c50200aad94f27bf4b0cb1d1263749712) is preserved in the fork history. Run it separately, then import its saved draft here.
+**Import site** accepts a Foldmark project, a Site Move Kit draft, WordPress XML, pasted HTML, or a batch of saved HTML pages and local JPEG, PNG and WebP files. Select the homepage and the other pages together. An index.html file goes first. Public HTTPS imports read one page where the original host permits cross-origin requests. On the CSS deployment, approved hosts also have a restricted server fallback. Compare introductory excerpts and check the import report. In Review, replace missing forms, links, photos or widgets, or explicitly confirm omissions. For a larger capture, the original [migration tool](https://github.com/etzhang24/foldmark/tree/afef9a7c50200aad94f27bf4b0cb1d1263749712) is preserved in the fork history. Run it separately, then import its saved draft here.
 
 The importer builds an editable interpretation. It can infer some repeated cards and directory tables, share links and flag missing media. Review the results. It doesn't copy original code, scripts, custom styling, private data stores, forms or payment processing. Use approved external services for registration, giving, appointments, videos and documents. Keep participant data and credentials out of public site content.
 
 ## Edit and release
 
 - **Pages** contains the section order. Drag a row or use the movement buttons in its panel. Select a section on the site to change its layout, background, spacing, size and visibility dates.
-- **Content** manages collections and shared buttons. An edit applies to every place that uses that record. Auto-archive uses the first date field and the visitor's local calendar. Date ranges are inclusive. Scheduled or expired sections still exist in public HTML. Hide a section explicitly to exclude it from a new build.
-- **Design** sets the name, logo, palette, heading font and navigation button for the site.
+- **Content** manages collections and shared buttons. In Update mode, expand the field settings to add a translation or another field. An edit applies to every place that uses that record. Auto-archive uses the first date field and the visitor's local calendar. Date ranges are inclusive. Scheduled or expired sections still exist in public HTML. Hide a section explicitly to exclude it from a new build.
+- **Design → Theme** sets the name, logo, palette, heading font and navigation button for the site.
 - **History** holds ten local snapshots. The last draft autosaves in IndexedDB when available. Save project files as backups. A browser draft, an editor handoff, and a live release are separate.
 - **Review** flags missing links, dates, image descriptions and route conflicts. Check each destination and manually test submission or payment in the provider's test environment. Upload the **contents** of the public ZIP to a static host serving the root of a domain. The ZIP includes a redirect file and route map. Configure redirects separately if the host ignores `_redirects`.
 - **Review → Verify published pages** checks each page's revision marker over HTTPS. If the host blocks cross-site checks, supply HTML files saved from the deployed site. The marker identifies a project revision. It cannot confirm successful payments, form delivery, or that a host hasn't modified the HTML. Keep the previous release for rollback.
