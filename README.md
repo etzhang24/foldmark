@@ -8,6 +8,12 @@ Edit a headline on the page, drag a photo into place or ask Builder to add heads
 
 [Open the Foldmark demo](https://foldmark.columbia-software-solutions.workers.dev/) hosted by Columbia Software Solutions. Each visitor gets an independent draft in their browser. Try the fictional Eastbank Garden site without signing in.
 
+### Invite a nonprofit to try one update
+
+[Open the three-step practice site](https://foldmark.columbia-software-solutions.workers.dev/?pilot=1). Share this link without a code. An invitation can simply ask someone to post a Saturday invitation, check the phone view and keep an editable copy. They can use **Feedback** at any point to find questions for their reply. Foldmark does not send feedback or collect responses.
+
+The exercise uses the real inline heading, responsive visitor view and editable HTML download. **Full editor** opens that practice draft with the usual design tools. Its draft and version history are separate from the main editor on this browser. Server-side planning, imports and cloud publishing are unavailable in practice mode. Use fictional content. The downloaded HTML contains the whole practice project. If downloads are restricted, skip that step. Choose **Home** to leave practice and open the normal landing page.
+
 ### Run a five-minute practice review
 
 1. Choose **Open editor**. Under **Tasks → Events & signups**, choose **Volunteer morning**. Change the date and time and set **Registration** to **Closed**. The same event changes on Home and Events. Other signups stay open.
