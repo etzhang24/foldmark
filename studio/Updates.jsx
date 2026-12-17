@@ -435,10 +435,10 @@ function Dashboard({ ctx }) {
         <I n="database" />
         All content
       </button>
-      <button className="listrow muted" onClick={() => dialog('import')}>
+      {!ctx.pilot && <button className="listrow muted" onClick={() => dialog('import')}>
         <I n="folder" />
         Import site
-      </button>
+      </button>}
     </>
   )
 }

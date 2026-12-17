@@ -17,7 +17,9 @@ import { Site, publicStyle } from './Public.jsx'
 import { Inspector } from './Inspector.jsx'
 import { Imports, NewPage, Review } from './Dialogs.jsx'
 import { plan, execute, syncEventBanners } from './planner.js'
-import { api, local } from './store.js'
+import { api, local, teamHost, pilot } from './store.js'
+import { PilotBar, PilotFeedback } from './Pilot.jsx'
+import { sampleTitle, exampleTitle } from './pilot.js'
 import css from './studio.css'
 import { Updates, updatesCss } from './Updates.jsx'
 import { SharedPage, cloudCss } from './Cloud.jsx'
@@ -26,7 +28,6 @@ import { Gallery, Tools, makeTools, selection } from './Arrange.jsx'
 import { ElementPanel } from './ElementPanel.jsx'
 import arrangeCss from './arrange.css'
 import panelCss from './panel.css'
-import { teamHost } from './store.js'
 import { Welcome, Tour } from './Tour.jsx'
 import { visualRun } from './visualAgent.js'
 import { captureViews } from './visualCapture.jsx'
@@ -34,7 +35,7 @@ import { Views, Progress, VisualReview, visualCss, spacingReview } from './Visua
 import tourCss from './tour.css'
 const demo =
   !document.getElementById('initial-site') &&
-  (location.hostname.endsWith('.workers.dev') ||
+  (pilot || location.hostname.endsWith('.workers.dev') ||
     location.hostname.endsWith('.pages.dev') ||
     new URLSearchParams(location.search).has('demo'))
 const sample = () => {
@@ -73,10 +74,12 @@ h.textContent =
   publicStyle + css + tourCss + panelCss + arrangeCss + updatesCss + modeCss + cloudCss + visualCss
 document.head.append(h)
 function Studio({ initial, history, fresh }) {
-  const [welcome, greet] = useState(demo && location.hash !== '#editor'),
+  const [welcome, greet] = useState(demo && !pilot && location.hash !== '#editor'),
     [hasDraft, rememberDraft] = useState(!fresh || !welcome),
     [step, guide] = useState(0)
-  const originalHeading = 'A garden for everyone.'
+  const originalHeading = sampleTitle
+  const [practicing, practice] = useState(pilot && location.hash !== '#editor')
+  const [downloaded, downloadedSite] = useState(null)
   const [design, setDesign] = useState(false)
   const rootPanel = () => ({ id: design ? 'pages' : 'updates' })
   const [site, setSite] = useState(initial),
@@ -139,7 +142,7 @@ function Studio({ initial, history, fresh }) {
   }
   const close = () => dialog('')
   useEffect(() => {
-    if (location.hostname === '127.0.0.1' || teamHost)
+    if (!pilot && (location.hostname === '127.0.0.1' || teamHost))
       api('status')
         .then(server)
         .catch(() => {})
@@ -157,8 +160,8 @@ function Studio({ initial, history, fresh }) {
       })
   }, [site, hasDraft])
   useEffect(() => {
-    document.title = welcome ? 'Foldmark · Try the website editor' : site.name + ' · Foldmark'
-  }, [site.name, welcome])
+    document.title = pilot && practicing ? 'Foldmark · Try a sample update' : welcome ? 'Foldmark · Try the website editor' : site.name + ' · Foldmark'
+  }, [site.name, welcome, practicing])
   useEffect(() => {
     if (side.current) side.current.scrollTop = 0
   }, [nav.id, nav.sid, nav.cid, nav.iid, nav.aid, nav.eid, nav.task])
@@ -430,6 +433,7 @@ function Studio({ initial, history, fresh }) {
     select,
     checkpoint,
     demo,
+    pilot,
     guided: step === 3,
     handoff: () => handoff(true),
     finish: () => {
@@ -585,11 +589,12 @@ function Studio({ initial, history, fresh }) {
     greet(true)
   }
   function backHome() {
+    if (pilot) return window.location.assign(location.pathname)
     window.history.pushState(null, '', location.pathname + location.search)
     showLanding()
   }
   useEffect(() => {
-    if (!demo) return
+    if (!demo || pilot) return
     function navigate() {
       if (location.hash === '#editor') openEditor()
       else showLanding()
@@ -598,6 +603,7 @@ function Studio({ initial, history, fresh }) {
     return () => window.removeEventListener('popstate', navigate)
   }, [])
   function startTour() {
+    practice(false)
     if (hasDraft) replace(sample())
     if (welcome) openEditor()
     switchMode(true)
@@ -636,6 +642,31 @@ function Studio({ initial, history, fresh }) {
   const home = site.pages[0],
     hero = home.sections.find((s) => s.type === 'hero')
   const locked = thinking || !!draft
+  // The exercise uses Studio's real canvas, undo stack, responsive preview
+  // and handoff. Expanding the editor keeps the same isolated practice draft.
+  const guidedPilot = practicing && !!hero && !locked && !step
+  function practiceView(phone = false) {
+    close()
+    go(home.id)
+    resize(phone ? 'phone' : 'desktop')
+    view(phone)
+    onDate('')
+    switchMode(false)
+    requestAnimationFrame(() => {
+      pad.current?.querySelector('.hero h1')?.scrollIntoView({block:'nearest'})
+    })
+  }
+  function explore() {
+    practice(false)
+    practiceView()
+    window.history.replaceState(null, '', '#editor')
+    notify('This practice draft stays in this browser. Choose Design to move text or photos.')
+  }
+  function savePractice() {
+    handoff(true)
+    downloadedSite(site)
+    dialog('feedback')
+  }
   function builder(big) {
     return (
       <div className={'command ' + (big ? 'expanded' : '')}>
@@ -763,10 +794,10 @@ function Studio({ initial, history, fresh }) {
           </div>
         ))}
         <div className="rule" />
-        <button className="listrow muted" onClick={() => dialog('import')}>
+        {!pilot && <button className="listrow muted" onClick={() => dialog('import')}>
           <I n="upload" />
           Import site
-        </button>
+        </button>}
         <button className="listrow muted" onClick={() => dialog('history')}>
           <I n="history" />
           History
@@ -797,14 +828,31 @@ function Studio({ initial, history, fresh }) {
   return (
     <div
       className={
-        (step === 1 ? 'guiding ' : '') +
+        (step === 1 || guidedPilot ? 'guiding ' : '') +
+        (guidedPilot ? 'pilotTask ' : '') +
         'studio ' +
         (design ? 'designMode ' : 'updateMode ') +
         (drawer ? 'drawer ' : '') +
         (preview ? 'preview' : '')
       }
     >
-      <header className="bar">
+      {guidedPilot ? <PilotBar
+        title={hero.title} atHome={page === home} preview={preview} width={width}
+        edit={() => practiceView()} phone={() => practiceView(true)}
+        pickTitle={() => {
+          const heading = pad.current?.querySelector('.hero h1[contenteditable]')
+          if (!heading) return
+          heading.scrollIntoView({ block: 'center' })
+          heading.focus()
+          window.getSelection()?.selectAllChildren(heading)
+        }}
+        example={() => {
+          edit.patch(hero.id, { title: exampleTitle })
+          practiceView()
+        }}
+        canUndo={!!undo.current.length} undo={() => rewind()}
+        save={savePractice} home={backHome} feedback={() => dialog('feedback')} explore={explore}
+      /> : <header className="bar">
         <div className="row brand">
           {!preview && (
             <Btn
@@ -889,7 +937,7 @@ function Studio({ initial, history, fresh }) {
             </Btn>
           )}
         </div>
-      </header>
+      </header>}
       {step > 0 && (
         <Tour
           step={step}
@@ -945,7 +993,7 @@ function Studio({ initial, history, fresh }) {
         />
       )}
       <div className="workspace">
-        {!preview && (
+        {!preview && !guidedPilot && (
           <>
             {drawer && (
               <button className="curtain" aria-label="Show canvas" onClick={() => toggle(false)} />
@@ -1105,7 +1153,7 @@ function Studio({ initial, history, fresh }) {
           </>
         )}
         <div className="stage">
-          {!preview &&
+          {!guidedPilot && !preview &&
             !locked &&
             (design ? (
               <Tools ctx={ctx} open={() => show(nav)} openBuilder={openBuilder} />
@@ -1138,12 +1186,15 @@ function Studio({ initial, history, fresh }) {
                 Auto layout
               </button>
             )}
-            {demo && !locked && !step && !preview && (
+            {pilot && !guidedPilot && !locked && !step && !preview && (
+              <button className="guideBtn" onClick={() => dialog('feedback')}>Feedback</button>
+            )}
+            {demo && !guidedPilot && !locked && !step && !preview && (
               <button className="guideBtn" onClick={openGuide}>
                 Guide
               </button>
             )}
-            {preview ? (
+            {guidedPilot && preview ? <span>Phone preview · Nothing is live</span> : preview ? (
               <div className="row dated">
                 <label>
                   View on{' '}
@@ -1163,7 +1214,7 @@ function Studio({ initial, history, fresh }) {
                 ) : (
                   <>
                     <I n={saved.startsWith('Save failed') ? 'warning' : 'check'} size={14} />
-                    {saved}
+                    {guidedPilot && saved === 'Saved locally' ? 'Sample · Saved locally' : saved}
                   </>
                 )}
               </div>
@@ -1183,7 +1234,9 @@ function Studio({ initial, history, fresh }) {
                 proposal={locked}
                 page={displayed}
                 day={day}
-                edit={preview || locked ? null : edit}
+                edit={preview || locked || guidedPilot ? null : edit}
+                practiceTitle={guidedPilot && !preview && page === home
+                    ? {id: hero.id, set: title => edit.patch(hero.id, {title})} : null}
                 go={locked ? () => {} : go}
               />
               {design && !preview && !locked && (
@@ -1207,7 +1260,11 @@ function Studio({ initial, history, fresh }) {
           pick={(src, alt) => visual.imagePick(src, alt, popup === 'replaceImage')}
         />
       )}
-      {popup === 'access' && (
+      {pilot && popup === 'feedback' && (
+        <PilotFeedback downloaded={downloaded === site} close={close}
+          retry={savePractice} explore={explore} home={backHome} />
+      )}
+      {!pilot && popup === 'access' && (
         <Modal title="Team AI" close={close}>
           <p>
             Describe the result you want. Foldmark can try changes on a copy, review both
@@ -1300,7 +1357,7 @@ function Studio({ initial, history, fresh }) {
         </Modal>
       )}
       {popup === 'review' && <Review ctx={ctx} close={close} />}
-      {popup === 'import' && <Imports close={close} replace={replace} status={status} api={api} />}
+      {!pilot && popup === 'import' && <Imports close={close} replace={replace} status={status} api={api} />}
       {['page', 'new'].includes(popup) && (
         <NewPage close={close} ctx={ctx} newSite={popup === 'new'} />
       )}
@@ -1322,12 +1379,10 @@ function Studio({ initial, history, fresh }) {
               </Btn>
             </>
           )}
-          <Btn className="full" i="plus" onClick={() => dialog('new')}>
-            New site
-          </Btn>
-          <Btn className="full" i="folder" onClick={() => dialog('import')}>
-            Open or import a site
-          </Btn>
+          {pilot ? <p>This is a separate practice draft. Go to Foldmark home to start or import your own site.</p> : <>
+            <Btn className="full" i="plus" onClick={() => dialog('new')}>New site</Btn>
+            <Btn className="full" i="folder" onClick={() => dialog('import')}>Open or import a site</Btn>
+          </>}
           <Btn className="full" i="download" onClick={()=>dialog('review')}>
             Review and export website
           </Btn>

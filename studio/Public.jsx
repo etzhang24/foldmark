@@ -90,7 +90,7 @@ function InlineText({ tag: Tag, value, set, placeholder, optional }) {
   )
 }
 
-export function Site({ site, page, day, edit, go, route, release = false, proposal = false }) {
+export function Site({ site, page, day, edit, go, route, release = false, proposal = false, practiceTitle }) {
   function words(tag, value, set, placeholder = 'Type here', key = '', optional = false) {
     if (!edit) return value ? React.createElement(tag, { key }, value) : null
     return (
@@ -367,7 +367,9 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
           if (s.hidden || (!release && off)) return null
           const pic = photo(s.image)
           const Tag = s.type === 'faq' ? 'details' : 'div'
-          const title = words(
+          const title = practiceTitle?.id === s.id
+            ? <InlineText tag="h1" value={s.title} set={practiceTitle.set} placeholder="Homepage headline"/>
+            : words(
             s.type === 'faq' ? 'summary' : s.type === 'hero' || i === 0 ? 'h1' : 'h2',
             s.title,
             (v) => edit.patch(s.id, { title: v }),
@@ -469,7 +471,7 @@ export function Site({ site, page, day, edit, go, route, release = false, propos
               ) : (
                 <Plane s={s} cls={pic ? 'withPic' : ''}>
                   <div className="copy">
-                    {(s.title || (edit && s.type !== 'photo' && !s.frames?.title?.hidden)) && (
+                    {(s.title || practiceTitle?.id === s.id || (edit && s.type !== 'photo' && !s.frames?.title?.hidden)) && (
                       <Piece kind="title" s={s} edit={edit} eid="title">
                         {title}
                       </Piece>

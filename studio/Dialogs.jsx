@@ -326,7 +326,7 @@ export function Review({ ctx, close }) {
         <b>{site.name}</b>
         <p>
           {count(site.pages.length, 'page')} ·{' '}
-          {demo
+          {ctx.pilot ? 'Practice draft on this device. Nothing goes live.' : demo
             ? 'Changes stay in this draft until you publish.'
             : count(site.redirects.length, 'redirect') + ' · Revision ' + releaseId(site)}
         </p>
@@ -414,7 +414,7 @@ export function Review({ ctx, close }) {
             <p>Review these suggestions before launch. They do not block a download.</p>{content}</details>
           : <div key={level}>{content}</div>
       })}
-      {demo && !ctx.guided && <CloudPanel ctx={ctx} blocked={errors > 0} close={close} />}
+      {demo && !ctx.pilot && !ctx.guided && <CloudPanel ctx={ctx} blocked={errors > 0} close={close} />}
       {!!site.notes.length && (
         <details>
           <summary>Project notes ({site.notes.length})</summary>

@@ -176,13 +176,13 @@
 .tour .btn.icon {
   min-height: 31px;
 }
-.guiding .hero h1[contenteditable] {
+.studio.guiding .publicSite .hero h1[contenteditable] {
   outline: 2px dashed #2955f5;
   outline-offset: 5px;
   border-radius: 2px;
   cursor: text;
 }
-.guiding .hero h1[contenteditable]:focus {
+.studio.guiding .publicSite .hero h1[contenteditable]:focus {
   outline-style: solid;
 }
 .guideBtn {
@@ -418,4 +418,47 @@
   .bar .toLanding > span svg {
     width: 16px;
   }
+}
+
+.pilotHeader .sampleFlag {
+  font-size: 13px;
+  color: #31624f;
+  font-weight: 550;
+  letter-spacing: -.01em;
+}
+.pilotHeader .border, .pilotSteps .border { background: white; }
+.pilotSteps .btn.border { color: #183573; }
+.pilotTask .hero h1[contenteditable]:focus {
+  background: #ffffffa8;
+  box-shadow: 0 0 0 5px #ffffffa8;
+}
+.pilotHeader .btn, .pilotSteps .btn { min-height: 40px; }
+.pilotTask .sheet.phone {
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px #202f4a1a, 0 10px 38px #2035581c;
+}
+.pilotTask .sheet.desktop { max-width: 1140px; }
+.pilotTask .scrollcanvas { padding: 2px 16px 42px; }
+.pilotTask .hero h1[contenteditable] { scroll-margin: 24px; }
+.pilotTask .subbar { width: min(100%, 1196px); margin: auto; }
+.pilotQuestions { padding-left: 22px; margin: 8px 0 14px; }
+.pilotQuestions li { margin: 7px 0; line-height: 1.5; }
+@media (max-width: 890px) {
+  .pilotHeader .sampleFlag span {display: none}
+}
+@media (max-width: 760px) {
+  .pilotSteps .tourText { padding: 0; }
+  .pilotSteps .tourText > div { gap: 7px; }
+  .pilotSteps .row { width: 100%; }
+  .pilotSteps .primary { flex: 1; justify-content: center; }
+  .pilotSteps .btn { min-height: 40px; }
+  .pilotTask .scrollcanvas {padding: 2px 8px 22px}
+  .pilotHeader .row {gap: 3px}
+  .pilotHeader .btn {font-size: 13px; padding-inline: 8px}
+  .pilotHeader .sampleFlag {font-size: 12px; margin-left: 5px;}
+  .pilotTask .subbar { height: 36px; }
+}
+@media (max-width: 430px) {
+  .pilotHeader .sampleFlag { display: none; }
+  .pilotTask .trail span { display: none; }
 }
