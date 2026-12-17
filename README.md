@@ -8,11 +8,23 @@ Edit a headline on the page, drag a photo into place or ask Builder to add heads
 
 [Open the Foldmark demo](https://foldmark.columbia-software-solutions.workers.dev/) hosted by Columbia Software Solutions. Each visitor gets an independent draft in their browser. Try the fictional Eastbank Garden site without signing in.
 
-### Invite a nonprofit to try one update
+### Try an edit on an organization’s own homepage
 
-[Open the three-step practice site](https://foldmark.columbia-software-solutions.workers.dev/?pilot=1). Share this link without a code. An invitation can simply ask someone to post a Saturday invitation, check the phone view and keep an editable copy. They can use **Feedback** at any point to find questions for their reply. Foldmark does not send feedback or collect responses.
+Send only the matching invitation. Each link shows the public address and waits for the visitor to choose **Import homepage**. The editor rebuilds one page in a new layout and selects an existing heading.
 
-The exercise uses the real inline heading, responsive visitor view and editable HTML download. **Full editor** opens that practice draft with the usual design tools. Its draft and version history are separate from the main editor on this browser. Server-side planning, imports and cloud publishing are unavailable in practice mode. Use fictional content. The downloaded HTML contains the whole practice project. If downloads are restricted, skip that step. Choose **Home** to leave practice and open the normal landing page.
+| Organization | Source | First edit |
+| --- | --- | --- |
+| [StreetSquash](https://foldmark.columbia-software-solutions.workers.dev/?site=streetsquash) | [CSS redesign](https://streetsquash.pages.dev/) | Our Mission |
+| [Hour Children](https://foldmark.columbia-software-solutions.workers.dev/?site=hour-children) | [Public site](https://hourchildren.org/) | Community Programming |
+| [The Animation Project](https://foldmark.columbia-software-solutions.workers.dev/?site=the-animation-project) | [Public site](https://www.theanimationproject.org/) | Our Programs |
+
+Choose **Edit heading**, type a change, then **Preview on phone**. **Edit** returns to the page. **Download editable copy** saves the draft as HTML. Return to the invitation and choose **Open saved copy** to load the file locally. **Resume draft** uses the same browser profile. **Full editor** opens the same draft with design tools. Use **Guided edit** to return to the task.
+
+No sign-in is required. Only use public information. Each organization has separate browser storage for its draft and version history. Anyone using that browser profile can access the draft. In the invitation flow the only server operation permitted by the app is importing the designated public homepage and its photos. Feedback is by email. Links, forms and donations are inactive in the test canvas. Imports may omit images and links. Keep the usual launch checks in place before using any public export.
+
+The hosted importer needs `FOLDMARK_IMPORT_HOSTS=hourchildren.org,www.theanimationproject.org` for the two sites that restrict browser reads. StreetSquash comes directly from its public CSS redesign. Only The Animation Project’s own Squarespace image directory is included as a cross-origin photo source. To add a new organization, check its URL, permissions and page structure, then update the fixed list in `studio/pilot.js` and the invitation tests. Never pass the query string to the import relay.
+
+The [internal practice link](https://foldmark.columbia-software-solutions.workers.dev/?pilot=1) remains available for the CSS team to try the garden example without any network imports.
 
 ### Run a five-minute practice review
 
