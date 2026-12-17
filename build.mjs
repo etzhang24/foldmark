@@ -13,7 +13,7 @@ const notices = await Promise.all(
     async (name) => name + '\n' + (await readFile('node_modules/' + name + '/LICENSE', 'utf8')),
   ),
 )
-const icon=encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="#f36458" d="M2 3h28l-6 7H9v15l-7 5Zm9 10h13l-6 7h-7Z"/><path fill="#cb4339" d="M2 3v27l7-5V10Z"/></svg>')
+const icon=encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30"><path fill="#254eea" d="M2 8 24 1l6 5-22 7v15l-6-5ZM10 14.5 26 9v6l-16 5.3zm0 8 11-3.7v5.9L10 28.4z"/></svg>')
 const dest = process.argv.includes('--pages') ? 'pages-dist' : 'dist'
 const result = await build({
   entryPoints: ['studio/main.jsx'],
