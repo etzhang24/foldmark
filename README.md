@@ -60,7 +60,7 @@ Open [the local editor](http://127.0.0.1:4317). For a standalone copy, run `npm 
 
 ## Bring an existing site
 
-**Import site** accepts a Foldmark project, a Site Move Kit draft, WordPress XML, pasted HTML, or a batch of saved HTML pages and local JPEG, PNG and WebP files. Select the homepage and the other pages together. An index.html file goes first. Public HTTPS imports read one page where the original host permits cross-origin requests. On the CSS deployment, approved hosts also have a restricted server fallback.
+**Import site** accepts a Foldmark project, a Site Move Kit draft, WordPress XML, pasted HTML, or a batch of saved HTML pages and local JPEG, PNG and WebP files. Select the homepage and the other pages together. An index.html file goes first. Enter the homepage under **Website address** and choose **Read website**. Where the original host allows cross-origin requests, Foldmark reads that page and offers public top-level links from its menu. Select up to seven additional pages, then **Add selected pages** and **Open project**. Check any skipped pages. Unselected pages and some interactive tabs still point to the original website. This import builds editable sections from HTML. It does not reproduce a site's original CSS, JavaScript, backend or nested archives. On the CSS deployment, approved hosts also have a restricted server fallback.
 
 **Copy photos from this website** tries up to 70 distinct JPEG, PNG or WebP addresses on the same origin. Turn it off to skip remote photo downloads. When several photos share one link, Foldmark turns them into an editable gallery with one shared button. Foldmark saves compressed still images in the draft so it doesn't need the old site to display them. It skips external hosts, URLs with queries, redirects, files over 1.75 MB and pictures it cannot read or fit. Image files on another domain can be added manually. Animated images become stills. Check image descriptions before publishing.
 
@@ -85,11 +85,20 @@ For a CI build with that file, run `npm run build:site -- /path/to/site.json` in
 
 ## Builder
 
+### Check a page without sending it anywhere
+
+Open the page you want to check and choose **Builder → Check layout**. Foldmark renders desktop and phone previews in your browser and flags possible layout problems. This check uses no team code or OpenAI credits. Inspect both previews yourself before publishing.
+
 ### Team AI on the CSS demo
 
-Select the sample headline, choose **Builder → Team AI**, enter the team code privately and select **Use Team AI**. Try “Invite neighbors to plant tomatoes together in five words or fewer.” Choose **Preview changes**, read the proposal, then choose **Apply changes** or discard it. The first request checks the code. Reloading clears it.
+1. Select the sample headline, choose **Builder → Team AI**, enter the CSS team code privately and select **Use Team AI**. The first request checks the code. Reloading clears it.
+2. **Review desktop and phone previews** is on by default when you enable Team AI. Leave it on for a layout change. For a text-only request, turn it off before submitting.
+3. Try “Make this headline easier to read on a phone. Keep the wording and desktop layout.” Choose **Preview changes**. GPT-6.2 Sol inspects both views, proposes edits and can check and correct the new layout within three passes. A final pass is read-only.
+4. Compare the result on desktop and phone. Choose **Apply changes** to update the draft or discard the proposal. Builder cannot publish your site.
 
-While **OpenAI on** is displayed, submitting a request sends your prompt, selected text and a site outline through the CSS Worker to OpenAI. The outline includes page names and paths, section titles, text snippets, layout details, collection field names and button labels. Leave confidential information out of the sample and your requests. Photos and project notes are excluded. Choose **OpenAI on → Switch to local commands** to stop using OpenAI.
+**What goes to OpenAI.** Each Team AI request sends your prompt, selected text and a site outline through the CSS Worker to OpenAI. The outline can include page names and paths, section titles, text snippets, layout details, collection field names and button labels. Visual review also sends desktop and phone images of the draft page, layout warnings and a summary of attempted changes. The images can show unpublished text, photos, names and other visible details. Only use content you have permission to share. Private project notes and the CSS team code stay out of the model request.
+
+Turning off visual review keeps the images out of the request. Choose **OpenAI on → Switch to local commands** to work without sending requests to OpenAI.
 
 ### Local commands
 
