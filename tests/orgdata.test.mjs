@@ -99,6 +99,20 @@ test('Shared mail providers and individual approvals never authorize an entire e
   await assert.rejects(load('somebody@unrelated.org',id),{status:403})
 })
 
+test('Campus domains cannot be granted wholesale, while a dedicated staff domain may request team access',async t=>{
+  const {me,provision,load}=fixture(t)
+  for (const campus of ['columbia.edu','barnard.edu','college.ac.uk','school.edu.au']) {
+    const applicant='staff@'+campus
+    assert.equal((await me(applicant)).canShare,false)
+    const {id}=await provision(applicant,{team:true})
+    assert.equal((await me(applicant)).organizations[0].domain,'')
+    await assert.rejects(load('student@'+campus,id),{status:403})
+  }
+  assert.equal((await me('pilot@gmail.com')).canShare,false)
+  assert.equal((await me('staff@nonprofit.org')).canShare,true)
+  assert.equal((await me('staff@team.college.edu')).canShare,true)
+})
+
 test('Approval can target a different verified work domain, with only one domain grant per site even while suspended',async t=>{
   const {me,provision,decide,apply,load,save} = fixture(t)
   const {id,request} = await provision(alice,{url:'community.pages.dev'})
