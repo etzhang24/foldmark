@@ -395,6 +395,92 @@ export async function collaborate(db, action, data) {
   missing()
 }
 
+// A photo request is tied to one approved page origin. A missing or unsupported
+// photo stays empty so the editor can still recover the rest of the page.
+async function importPhotos(page, urls) {
+  if (!Array.isArray(urls) || urls.length > 10)
+    reject(400, 'Choose up to ten photo addresses at a time.')
+  const photos = urls.map(() => '')
+  const signal = AbortSignal.timeout(8000)
+  const maxPhoto = 1750000
+  let remaining = 4000000
+  let next = 0
+
+  async function read(raw) {
+    if (!text(raw, 4096) || !plainAddress(raw)) return ''
+    const image = new URL(raw)
+    if (image.origin !== page.origin || image.username || image.password) return ''
+    const ext = image.pathname.match(/\.(jpe?g|png|webp)$/i)?.[1].toLowerCase()
+    if (!ext) return ''
+    const type = 'image/' + (ext === 'jpg' ? 'jpeg' : ext)
+    const response = await fetch(image.href, {
+      headers: { Accept: type },
+      redirect: 'manual',
+      signal,
+    })
+    const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+    if (
+      response.status !== 200 ||
+      !response.body ||
+      mime !== type ||
+      Number(response.headers.get('content-length')) > Math.min(maxPhoto, remaining)
+    ) {
+      await response.body?.cancel()
+      return ''
+    }
+    const reader = response.body.getReader()
+    let size = 0
+    const chunks = []
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      remaining -= value.byteLength
+      if (size > maxPhoto || remaining < 0) {
+        await reader.cancel()
+        return ''
+      }
+      chunks.push(value)
+    }
+    const bytes = new Uint8Array(size)
+    let offset = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset)
+      offset += chunk.length
+    }
+    const signature = String.fromCharCode(...bytes.subarray(0, 16))
+    const valid =
+      type === 'image/png'
+        ? signature.startsWith('\x89PNG\r\n\x1a\n')
+        : type === 'image/jpeg'
+          ? signature.startsWith('\xff\xd8\xff')
+          : /^RIFF[\s\S]{4}WEBPVP8[ XL]/.test(signature)
+    if (!valid) return ''
+    let binary = ''
+    for (let i = 0; i < size; i += 16384)
+      binary += String.fromCharCode(...bytes.subarray(i, i + 16384))
+    return 'data:' + type + ';base64,' + btoa(binary)
+  }
+
+  async function run() {
+    while (next < urls.length && remaining > 0 && !signal.aborted) {
+      const i = next++
+      try {
+        photos[i] = await read(urls[i])
+      } catch {
+        // Leave only this position empty for malformed URLs and network errors.
+      }
+    }
+  }
+  await Promise.all([run(), run(), run()])
+  return { photos }
+}
+
+// URL normalizes an explicit :443 and empty query/fragment delimiters away.
+function plainAddress(raw) {
+  return /^https:\/\/[a-z0-9.-]+(?:\/|$)/i.test(raw) && !/[?#\\\s\x00-\x1f]/.test(raw)
+}
+
 // Narrow CORS fallback for domains CSS has explicitly connected. Construct a
 // fresh request, never forward client headers, and recheck every redirect.
 export async function importPage(data, hosts = '') {
@@ -431,6 +517,10 @@ export async function importPage(data, hosts = '') {
       /(^[\d.]+$|\.(?:local|internal|localhost|arpa)\.?$)/i.test(url.hostname)
     )
       invalidAddress()
+    if (Object.hasOwn(data, 'photos')) {
+      if (!plainAddress(next)) invalidAddress()
+      return importPhotos(url, data.photos)
+    }
     url.hash = ''
     const response = await fetch(url.href, {
       redirect: 'manual',
