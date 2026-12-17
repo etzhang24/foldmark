@@ -116,3 +116,29 @@ test('A stalled relay does not block the import or mutate the result later', asy
   await new Promise((done) => setImmediate(done))
   assert.equal(result.size, 0)
 })
+
+test('A linked gallery preserves one destination, individual pictures and a single accessibility reminder', async () => {
+  const { photoGallery } = await import('../studio/import.js')
+  const { blank, newAction, schema } = await import('../studio/model.js')
+  const { publicSnapshot, audit } = await import('../studio/release.js')
+  const site = blank('Neighborhood garden')
+  const link = newAction('Meet the team', 'https://charity.example/team')
+  site.actions.push(link)
+  const photos = [
+    { image: 'plants', alt: 'Garden staff' }, { image: 'park' }, { image: '' }, { image: 'book' },
+  ]
+  const gallery = photoGallery(site, photos, 'Garden day', 'Thank you', link.id)
+  site.pages[0].sections = [gallery]
+  assert.equal(gallery.action, link.id)
+  assert.equal(gallery.layout, 'grid')
+  assert.equal(site.collections[0].items.length, 3)
+  assert.deepEqual(site.collections[0].items.map(x => x.values.photo), ['plants', 'park', 'book'])
+  assert.equal(new Set(site.collections[0].items.map(x => x.id)).size, 3)
+  assert.equal(audit(site).filter(x => /2 of 3 are blank/.test(x.message)).length, 1)
+  const shown = publicSnapshot(schema.parse(site))
+  assert.equal(shown.actions.length, 1)
+  assert.equal(shown.collections[0].items[0].values.photoAlt, 'Garden staff')
+  assert.equal(shown.collections[0].items[2].values.photo, 'book')
+  assert.equal(photoGallery(site, [{image:''}], '', '', ''), null)
+  assert.equal(site.collections.length, 1)
+})
