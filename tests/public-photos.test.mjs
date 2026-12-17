@@ -1,0 +1,118 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { copyPublicPhotos, publicPhotoURL } from '../studio/publicPhotos.js'
+
+const host = 'https://charity.example/'
+const page = host + 'about/team'
+const jpeg = Uint8Array.of(255, 216, 255, 217)
+const incoming = 'data:image/jpeg;base64,' + Buffer.from(jpeg).toString('base64')
+const compressed = 'data:image/webp;base64,d2VicA=='
+const names = (n) => Array.from({ length: n }, (_, i) => host + i + '.jpg')
+
+function canvas(t) {
+  const sizes = []
+  const closed = []
+  globalThis.createImageBitmap = async (blob) => ({
+    width: 2000,
+    height: 1000,
+    close: () => closed.push(blob.type),
+  })
+  globalThis.document = {
+    createElement: () => ({
+      getContext: () => ({ drawImage: () => {} }),
+      toDataURL(type) {
+        sizes.push([type, this.width, this.height])
+        return this.width > 640 ? compressed + 'A'.repeat(81_000) : compressed
+      },
+    }),
+  }
+  t.after(() => {
+    delete globalThis.createImageBitmap
+    delete globalThis.document
+  })
+  return { sizes, closed }
+}
+
+test('Only same-origin static raster photos qualify for public import', () => {
+  assert.equal(publicPhotoURL('member.JPG', page), host + 'about/member.JPG')
+  assert.equal(publicPhotoURL('../photo.webp', page), host + 'photo.webp')
+  for (const src of [
+    '', null, 'http://charity.example/a.jpg', '//other.example/a.png',
+    'https://user:pass@charity.example/a.jpg', 'https://charity.example:8443/a.jpg',
+    'logo.svg', 'photo.jpg?signed=private', 'photo.jpg#fragment', 'photo.jpg?',
+    'data:image/webp;base64,abc', '/'.repeat(600) + 'long.png', 'a'.repeat(500) + '.png',
+  ]) assert.equal(publicPhotoURL(src, page), '')
+  assert.equal(publicPhotoURL('a.png', 'https://127.0.0.1/'), '')
+  assert.equal(publicPhotoURL('a.png', 'https://private.internal/'), '')
+})
+
+test('Relay batches deduplicate, cap at 70, and keep partial results when one batch fails', async (t) => {
+  const { sizes, closed } = canvas(t)
+  const urls = names(75)
+  const counts = []
+  const calls = []
+  let running = 0, peak = 0
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw Error('No direct fetch') })
+  async function relay(route, body) {
+    calls.push([route, body.url, body.photos.length])
+    peak = Math.max(peak, ++running)
+    await Promise.resolve()
+    running--
+    if (body.photos[0] === urls[10]) throw Error('Unavailable')
+    return { photos: [incoming, 'data:image/jpeg;base64,PC9zdmc+', 'https://remote.example/x'] }
+  }
+  const result = await copyPublicPhotos([urls[0], ...urls], page, relay, (...p) => counts.push(p))
+  assert.equal(peak, 2)
+  assert.equal(fetch.mock.callCount(), 0)
+  assert.deepEqual(calls, Array(7).fill(['import', page, 10]))
+  assert.deepEqual(counts, Array.from({ length: 70 }, (_, i) => [i + 1, 70]))
+  assert.equal(result.size, 6)
+  assert.equal(result.get(urls[0]), compressed)
+  assert.equal(result.has(urls[10]), false)
+  assert.deepEqual(sizes.slice(0, 2), [['image/webp', 960, 480], ['image/webp', 640, 320]])
+  assert.deepEqual(closed, Array(6).fill('image/jpeg'))
+  await copyPublicPhotos(urls, page + '?secret=skip', relay)
+  assert.equal(calls.length, 7)
+})
+
+test('Browser reads omit credentials and reject wrong types and oversize streams', async (t) => {
+  canvas(t)
+  const urls = names(7)
+  let running = 0, peak = 0
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push(options)
+    peak = Math.max(peak, ++running)
+    await Promise.resolve()
+    running--
+    const headers = { 'content-type': 'image/jpeg' }
+    if (url === urls[1]) headers['content-length'] = '1800000'
+    if (url === urls[2]) headers['content-type'] = 'text/html'
+    if (url === urls[3]) return new Response(new Uint8Array(1_750_001), { headers })
+    if (url === urls[4]) throw Error('CORS')
+    if (url === urls[5]) return new Response('<svg/>', { headers })
+    return new Response(jpeg, { headers })
+  })
+  const result = await copyPublicPhotos(urls, page)
+  assert.equal(peak, 3)
+  assert.equal(requests.length, 7)
+  for (const options of requests) {
+    assert.equal(options.mode, 'cors')
+    assert.equal(options.credentials, 'omit')
+    assert.equal(options.referrerPolicy, 'no-referrer')
+    assert.equal(options.redirect, 'error')
+  }
+  assert.deepEqual(result, new Map([[urls[0], compressed], [urls[6], compressed]]))
+})
+
+test('A stalled relay does not block the import or mutate the result later', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  canvas(t)
+  const { promise, resolve } = Promise.withResolvers()
+  const read = copyPublicPhotos(names(1), page, () => promise)
+  t.mock.timers.tick(20_000)
+  const result = await read
+  resolve({ photos: [incoming] })
+  await new Promise((done) => setImmediate(done))
+  assert.equal(result.size, 0)
+})

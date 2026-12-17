@@ -370,3 +370,83 @@ test('Only opted-in future announcements are reviewable and nothing leaks before
   assert.doesNotMatch(await content(), /Saturday cleanup/)
   assert.match(await content(), /Next workshop/)
 })
+
+test('Photo imports use only approved page origins without credentials, port, query or fragment', async (t) => {
+  const { api } = fixture(t)
+  const host = 'https://columbiasoftwaresolutions.com'
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    calls.push(url)
+    return Response.json({})
+  })
+  const photos = [
+    '/relative.png',
+    'https://www.columbiasoftwaresolutions.com/headshot.png',
+    'http://columbiasoftwaresolutions.com/invalid.jpg',
+    host + ':443/port.png',
+    host + '/portrait.png?key=sensitive',
+    host + '/portrait.jpg#photo',
+    host + '/unsupported.svg',
+    host + '/portrait.png?',
+    'https://user:pass@columbiasoftwaresolutions.com/private.png',
+    'https://other.example/file.webp',
+  ]
+  const result = await api('import', { url: host + '/home', photos })
+  assert.deepEqual(result, { photos: photos.map(() => '') })
+  await api('import', { url: 'https://other.example', photos: [photos[9]] }, 400)
+  await api('import', { url: host + '/?token=a', photos: [] }, 400)
+  await api('import', { url: host, photos: [...photos, host + '/x.jpg'] }, 400)
+  await api('import', { url: host, photos: null }, 400)
+  assert.deepEqual(calls, [])
+})
+
+test('Photo imports preserve order, accept matching raster formats, skip errors and never follow redirects', async (t) => {
+  const { api } = fixture(t)
+  const url = 'https://columbiasoftwaresolutions.com/'
+  const image = (raw, type) =>
+    new Response(Buffer.from(raw, 'latin1'), { headers: { 'Content-Type': type } })
+  const jpg = '\xff\xd8\xfftest'
+  const png = '\x89PNG\r\n\x1a\nrest'
+  const webp = 'RIFF\x01\x00\x00\x00WEBPVP8Xrest'
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (href, options) => {
+    calls.push([href, options])
+    if (href.endsWith('/logo.PNG')) return image(png, 'image/png; charset=binary')
+    if (href.endsWith('/staff.jpeg')) return image(jpg, 'image/jpeg')
+    if (href.endsWith('/project.webp')) return image(webp, 'image/webp')
+    if (href.endsWith('/broken.jpg')) throw Error('unavailable')
+    if (href.endsWith('/spoofed.jpg')) return image('<html>', 'image/jpeg')
+    if (href.endsWith('/wrong.jpg')) return image(jpg, 'text/plain')
+    return Response.redirect(url + 'staff.jpeg')
+  })
+  const photos = ['logo.PNG', 'broken.jpg', 'spoofed.jpg', 'staff.jpeg', 'wrong.jpg', 'redirect.jpg', 'project.webp'].map((p) => url + p)
+  const result = await api('import', { url, photos }, 200, { 'X-Team-Code': testCode, Cookie: 'test=123' })
+  assert.deepEqual(result.photos, [
+    'data:image/png;base64,' + btoa(png),
+    '',
+    '',
+    'data:image/jpeg;base64,' + btoa(jpg),
+    '',
+    '',
+    'data:image/webp;base64,' + btoa(webp),
+  ])
+  assert.equal(calls.length, photos.length)
+  for (const [, options] of calls) {
+    assert.equal(options.redirect, 'manual')
+    assert.deepEqual(Object.keys(options.headers), ['Accept'])
+    assert.ok(options.signal)
+  }
+})
+
+test('Photo imports enforce per-file and shared byte budgets without trusting content length', async (t) => {
+  const { api } = fixture(t)
+  const url = 'https://columbiasoftwaresolutions.com/'
+  t.mock.method(globalThis, 'fetch', async (href) => {
+    const bytes = new Uint8Array(href.endsWith('/large.jpg') ? 1750001 : 1500000)
+    bytes.set([255, 216, 255])
+    return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'Content-Length': '10' } })
+  })
+  assert.deepEqual(await api('import', { url, photos: [url + 'large.jpg'] }), { photos: [''] })
+  const result = await api('import', { url, photos: [url + 'a.jpg', url + 'b.jpg', url + 'c.jpg'] })
+  assert.equal(result.photos.filter(Boolean).length, 2)
+})
