@@ -31,7 +31,7 @@ export async function bundleWorker() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const out = new URL('../../work/worker.mjs', import.meta.url)
+  const out = new URL(process.argv.includes('--release') ? './foldmark-worker.mjs' : '../../work/worker.mjs', import.meta.url)
   const code = await bundleWorker()
   await mkdir(new URL('.', out), { recursive: true })
   await writeFile(out, code)

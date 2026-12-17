@@ -1,4 +1,5 @@
 import { prompt as instructions, format } from './schema.mjs'
+import { CloudError, collaborate, importPage } from './cloud.mjs'
 
 const studio = 'https://foldmark.columbia-software-solutions.workers.dev'
 const model = 'gpt-5.4-mini'
@@ -65,13 +66,14 @@ async function sameCode(a, b) {
   return diff === 0
 }
 
-async function json(message, maxBytes, errorStatus) {
+async function json(message, maxBytes, errorStatus, errorMessage) {
   const invalid = () =>
     failure(
       errorStatus,
-      errorStatus === 400
-        ? 'Use a smaller site outline and a valid request.'
-        : 'OpenAI returned an unreadable response. Please try again.',
+      errorMessage ||
+        (errorStatus === 400
+          ? 'Use a smaller site outline and a valid request.'
+          : 'OpenAI returned an unreadable response. Please try again.'),
     )
   if (!message.body || Number(message.headers.get('content-length')) > maxBytes) invalid()
   const reader = message.body.getReader()
@@ -234,15 +236,20 @@ function proposal(choice, prompt) {
   })
 }
 
-async function plan(req, env) {
+async function authorize(req, env, denied) {
   const ip = req.headers.get('CF-Connecting-IP') || 'unknown'
-  limit('requests:' + ip, 30)
+  limit('requests:' + ip, 60)
   const code = req.headers.get('X-Team-Code') || ''
-  const denied = 'Enter the team code to use OpenAI.'
   if (!codeFormat.test(code)) failure(401, denied)
   const expected = await secret(env.FOLDMARK_TEAM_CODE)
   if (!codeFormat.test(expected)) failure(503, 'Team access is unavailable.')
   if (!(await sameCode(code, expected))) failure(401, denied)
+  return { expected, ip }
+}
+
+async function plan(req, env) {
+  const { expected, ip } = await authorize(req, env, 'Enter the team code to use OpenAI.')
+  limit('planning:' + ip, 30)
   const input = await json(req, 65536, 400)
   const prompt = str(input?.prompt, 4001)?.trim()
   if (!prompt || input.prompt.length > 4000 || !record(input.context))
@@ -313,24 +320,60 @@ export default {
     const origin = req.headers.get('Origin')
     const reply = (data, status = 200) => Response.json(data, { status, headers: headers(origin) })
     const error = (status, message) => reply({ error: message }, status)
-    const statusPath = url.pathname === '/api/status'
-    if (!statusPath && url.pathname !== '/api/plan') return error(404, 'Not found.')
+    const action = url.pathname.slice(5)
+    const statusPath = action === 'status'
+    if (!['status', 'plan', 'cloud', 'view', 'feedback', 'import'].includes(action))
+      return error(404, 'Not found.')
     if ((origin && origin !== url.origin && origin !== studio) || (!origin && !statusPath))
       return error(403, 'Open this action in Foldmark.')
     if (req.method === 'OPTIONS')
       return new Response(null, { status: 204, headers: headers(origin) })
     if (req.method !== (statusPath ? 'GET' : 'POST')) return error(405, 'Method not allowed.')
-    const ready = configured(env.FOLDMARK_TEAM_CODE, true) && configured(env.OPENAI_API_KEY)
-    if (statusPath) return reply({ assistant: ready, provider: 'OpenAI', model, locked: true })
+    const team = configured(env.FOLDMARK_TEAM_CODE, true)
+    const ready = team && configured(env.OPENAI_API_KEY)
+    const cloud = Boolean(env.FOLDMARK_DB && team)
+    if (statusPath)
+      return reply({ assistant: ready, provider: 'OpenAI', model, locked: true, cloud })
     if (req.headers.get('X-Foldmark') !== 'studio')
       return error(403, 'Open this action in Foldmark.')
     if (!/^application\/json(?:\s*;|$)/i.test(req.headers.get('Content-Type') || ''))
       return error(415, 'Use JSON for this action.')
-    if (!ready) return error(503, 'Team Builder is not connected yet. Try a local command.')
     try {
-      return reply(await plan(req, env))
+      if (action === 'plan') {
+        if (!ready) return error(503, 'Team Builder is not connected yet. Try a local command.')
+        return reply(await plan(req, env))
+      }
+      const ip = req.headers.get('CF-Connecting-IP') || 'unknown'
+      if (action === 'import') {
+        limit('import:' + ip, 10)
+        return reply(
+          await importPage(
+            await json(req, 8192, 400, 'Enter a page address.'),
+            env.FOLDMARK_IMPORT_HOSTS,
+          ),
+        )
+      }
+      if (!env.FOLDMARK_DB) return error(503, 'Cloud storage is not connected yet.')
+      if (action === 'cloud') await authorize(req, env, 'Enter the team code to manage this site.')
+      else limit(action + ':' + ip, action === 'feedback' ? 30 : 120)
+      const input =
+        action === 'cloud'
+          ? await json(
+              req,
+              6050000,
+              400,
+              'Use a valid project under 6 MB or download a local copy.',
+            )
+          : await json(req, 16384, 400, 'Check the link or shorten the comment.')
+      return reply(await collaborate(env.FOLDMARK_DB, action, input))
     } catch (e) {
-      if (e instanceof Problem) return error(e.status, e.message)
+      if (e instanceof Problem || e instanceof CloudError) return error(e.status, e.message)
+      if (action === 'import') return error(502, 'Could not read this page. Try a saved HTML file.')
+      if (action !== 'plan')
+        return error(
+          502,
+          'The cloud service is unavailable. Check the latest status before retrying.',
+        )
       if (e?.name === 'TimeoutError' || e?.name === 'AbortError')
         return error(504, 'Planning timed out. Try a shorter request.')
       return error(502, 'Planning is temporarily unavailable. Try a local command.')

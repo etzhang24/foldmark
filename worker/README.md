@@ -1,6 +1,6 @@
 # CSS team Builder
 
-This module turns a team member’s request into a proposed Foldmark edit. The editor still validates and previews the proposal. Only the person in the editor can apply it. The Worker cannot publish or change a site by itself.
+This module turns a team member’s request into a proposed Foldmark edit. The editor still validates and previews the proposal. Only the person in the editor can apply it. The Builder cannot publish. A separate team workspace API releases only a reviewed revision with explicit editor approval.
 
 ## Building and deployment
 
@@ -29,3 +29,12 @@ Do not place secrets in HTML, URLs, version control, screenshots, logs or the Op
 - Calls are capped at 1,800 completion tokens and time out after 30 seconds. Local throttles limit planning to 10 requests per minute per IP and 40 per minute per Worker isolate. These throttles reset across isolates and deployments. An optional Cloudflare rate limiter binding named `FOLDMARK_RATE_LIMIT` adds a per-IP check.
 - To verify the complete setup, select a sample headline and request “Make this headline italic and move it to the right.” Confirm that the proposal affects that headline, discard it, then verify that a wrong code cannot create a plan. A status response alone does not exercise the provider.
 - When access is unavailable, the editor’s local commands and visual controls still work without OpenAI.
+
+## CSS workspace
+
+Run `node worker/build.mjs --release` to regenerate the deployable module `worker/foldmark-worker.mjs`. Keep this module in sync with the source. The static Worker receives only the generated `pages-dist/index.html`. The separate foldmark-builder Worker receives the ES module and keeps its existing server-side secrets. Bind the dedicated D1 database as `FOLDMARK_DB` on that Worker. Tables are created on first use. No cloud access is required for local editing or on-device practice.
+
+- POST `/api/cloud` requires the team code and a random project key. Save, share, publish, restore, revoke, unpublish and delete use the last seen version to reject conflicting writes. A key cannot be recovered by listing other people's projects.
+- POST `/api/view` accepts a revocable review or live token. POST `/api/feedback` accepts a review token. Link access is not identity verification. Pending reviews have a maximum of 50 comments. A decision locks feedback. Replacing a review discards its comments, and publishing retires the review link.
+- Storage holds one saved private draft, the current review, and at most two releases per workspace. The demo is capped at 256 workspaces, 350 MB of document payloads and 6 MB per upload. A team code and workspace key together authorize deletion. The demo has no per-user roles.
+- POST `/api/import` accepts public HTTPS HTML from the CSS website and any exact hostnames listed in the optional comma-separated `FOLDMARK_IMPORT_HOSTS` variable. Only add approved public hosts. Saved HTML and local media can be imported without a relay.
