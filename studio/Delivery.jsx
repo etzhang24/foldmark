@@ -216,7 +216,7 @@ function Launch({id,status,code,deployUrl,busy,run,confirm,cancel}){
       <h3>2. Set up hosting in Cloudflare</h3>
       <p>Use your organization’s accounts. Select <strong>Create private Git repository</strong>, name your project and leave the D1 database set to <strong>Create new</strong>. Paste your code into <code>FOLDMARK_CODE</code> and choose <strong>Deploy</strong>.</p>
       <a className="btn primary" href={deploymentURL(deployUrl)} target="_blank" rel="noopener noreferrer">Open Cloudflare ↗</a>
-      <p className="fmLaunchVisit">When deployment finishes, <strong>visit the new website</strong> once. Then come back here.</p>
+      <p className="fmLaunchVisit">Once Cloudflare says the build is ready, <strong>visit the new website</strong> and return to this tab. If you see “There is nothing here yet,” wait a minute and refresh the new site.</p>
     </>}
     <form onSubmit={finish} autoComplete="off">
       <h3>{candidate?'Confirm your hosting address':'3. Confirm your new address'}</h3>
