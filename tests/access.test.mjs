@@ -85,11 +85,11 @@ function fixture(t,reply = () => new Response(page,{headers:{'Content-Type':'tex
     assert.match(session.token,/^[a-f0-9]{64}$/)
     return session.token
   }
-  async function approvedTeam() {
-    const member=await login(alice), admin=await login(reviewer)
+  async function approvedTeam(applicant=alice) {
+    const member=await login(applicant), admin=await login(reviewer)
     await org(member,'apply',{name:'Garden',url:site,note:'Staff',team:true})
     const [app]=(await org(admin,'applications')).applications
-    assert.equal(app.email,alice)
+    assert.equal(app.email,applicant)
     await org(admin,'decide',{id:app.id,decision:'approve',team:true})
     const [workspace]=(await org(member,'me')).organizations
     return {member,admin,requestId:app.id,id:workspace.id}
@@ -330,12 +330,12 @@ test('Hosting stays in the nonprofit account. Pair the destination, queue only d
       return api.fetch(new Request(url,options),server)
     }
     if(url===hook){
-      calls++;assert.equal(options.method,'POST');assert.equal(options.redirect,'error')
+      calls++;assert.equal(options.method,'POST');assert.equal(options.redirect,'manual')
       return new Response(null,{status:rejectHook?503:200})
     }
     assert.equal(new URL(url).origin,'https://'+host)
     assert.equal(new URL(url).pathname,'/foldmark-status.json')
-    assert.equal(options.redirect,'error')
+    assert.equal(options.redirect,'manual')
     return Response.json(marker)
   })
   server=env
@@ -404,4 +404,84 @@ test('Hosting stays in the nonprofit account. Pair the destination, queue only d
   await org(member,'deliveryDisconnect',{id,proof})
   assert.equal((await buildRead(key)).status,403)
   assert.match(await fs.readFile(dir+'/restore/index.html','utf8'),/Spring calendar 1/)
+})
+
+test('Nonprofit-owned hosting from sign-in to discovery, publication, failed delivery, retry, rollback and disconnection',async t=>{
+  const {default:hosted}=await import('../launch/site.js')
+  const {zipSync,strToU8}=await import('fflate')
+  const DB=makeDB(), account={DB}, tasks=[], bob='publisher@garden.org'
+  t.after(DB.close)
+  const ctx={waitUntil:p=>tasks.push(p)}
+  const host='community.garden.workers.dev', base='https://'+host
+  let failNext=false, domain=false
+  const visit=async()=> (await hosted.fetch(new Request(base),account,ctx)).text()
+  const {env,org,approvedTeam,login}=fixture(t,async(url,init)=>{
+    const request=new Request(url,init)
+    if(url===reader+'/api/locate')return api.fetch(request,env,{})
+    assert.equal(init.redirect,'manual')
+    if(url.startsWith(site)&&!domain)return new Response(null,{status:301,headers:{Location:base}})
+    if(new URL(url).origin!==base&&!url.startsWith(site))return new Response(null,{status:404})
+    if(init.method==='POST'&&failNext)return new Response(null,{status:503})
+    return hosted.fetch(request,account,ctx)
+  })
+  const {member,id}=await approvedTeam('owner@garden.org'), staff=await login(bob),other=await login(stranger)
+  await org(staff,'deliveryStart',{id},403)
+  await org(other,'deliveryStart',{id},403)
+  await org(member,'deliverySetup',{id})
+  const setup=await org(member,'deliveryStart',{id})
+  const {proof,code}=setup
+  assert.equal(setup.mode,'auto')
+  assert.equal(code.split('.')[0],id)
+  assert.equal(JSON.stringify(await org(staff,'deliveryStatus',{id})).includes(code),false)
+  const pair={id,host,proof,publishers:[bob]}
+  account.FOLDMARK_CODE=id+'.'+randomToken()
+  await visit()
+  await Promise.all(tasks)
+  assert.equal((await org(member,'deliveryCandidate',{id})).candidate,null)
+  await org(member,'deliveryFinish',pair,409)
+  account.FOLDMARK_CODE=code
+  assert.match(await visit(),/Return to Foldmark/)
+  await Promise.all(tasks)
+  assert.equal((await org(member,'deliveryCandidate',{id})).candidate,host)
+  await org(staff,'deliveryCandidate',{id},403)
+  await org(member,'deliveryFinish',{...pair,host:host+'.example.org'},400)
+  await org(staff,'deliveryFinish',pair,403)
+  const connected=await org(member,'deliveryFinish',pair)
+  assert.ok(connected.connected&&connected.checked&&!connected.deployed)
+  assert.ok(!(await org(staff,'deliveryStatus',{id})).canManage)
+  await org(member,'deliveryStart',{id},409)
+  const build=await api.fetch(new Request(reader+'/api/site-build',{method:'POST',headers:{
+    'Content-Type':'application/json',Authorization:'Bearer '+code.split('.')[1]
+  },body:JSON.stringify({id})}),env)
+  assert.equal(build.status,403)
+  let previous=null,expected=null
+  const publish=async version=>{
+    const html=`<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none';"><meta name="robots" content="noindex,nofollow"></head><body>Fundraiser ${version}</body></html>`
+    await org(member,'save',{id,version:version-1,project:{format:'foldmark-layout-1',pages:[{url:site,html}]}})
+    expected=(await org(member,'stagePublish',{id,version,expected})).current
+    const src=await org(staff,'deliverySource',{id,expected})
+    const archive=Buffer.from(zipSync({'index.html':strToU8(src.project.pages[0].html)})).toString('base64')
+    const result=await org(staff,'deliveryPublish',{id,host,expected,previous,archive})
+    previous=result.release.id
+    assert.equal(result.triggered,!failNext)
+    if(!failNext)assert.equal(result.deployed,previous)
+    return previous
+  }
+  const first=await publish(1)
+  assert.match(await visit(),/Fundraiser 1/)
+  assert.doesNotMatch(await visit(),/noindex/)
+  assert.equal((await org(member,'deliveryStatus',{id})).domainReady,false)
+  domain=true
+  assert.equal((await org(member,'deliveryStatus',{id})).domainReady,true)
+  failNext=true
+  const second=await publish(2)
+  assert.match(await visit(),/Fundraiser 1/)
+  failNext=false
+  assert.equal((await org(staff,'deliveryRetry',{id,host,previous:second})).deployed,second)
+  assert.match(await visit(),/Fundraiser 2/)
+  assert.equal((await org(staff,'deliveryRollback',{id,host,previous:second})).deployed,first)
+  await org(member,'deliveryDisconnect',{id,proof})
+  await org(staff,'deliveryRetry',{id,host,previous:first},403)
+  delete account.FOLDMARK_CODE
+  assert.match(await visit(),/Fundraiser 1/)
 })
