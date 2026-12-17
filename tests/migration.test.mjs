@@ -180,3 +180,15 @@ test('Imported section links must keep pointing to a visible section in the expo
   page.sections.pop()
   assert.throws(()=>bundle(site,()=>''),/visible section/)
 })
+
+test('One action has one review task, while missing placements and separate actions remain visible', async () => {
+  const { reviewTasks } = await import('../studio/Migration.js')
+  const checks = [
+    {migrationId:'home',actionId:'donate'},
+    {migrationId:'staff',actionId:'donate'},
+    {migrationId:'other',actionId:'secondCampaign'},
+    {migrationId:'removed'},
+    {actionId:'donate',message:'Different problem'},
+  ]
+  assert.deepEqual(reviewTasks(checks),[checks[0],...checks.slice(2)])
+})
