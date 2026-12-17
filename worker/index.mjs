@@ -445,6 +445,7 @@ export default {
       }
       const ip = req.headers.get('CF-Connecting-IP') || 'unknown'
       if (action === 'import') {
+        await authorize(req, env, 'Use your approved Foldmark workspace or enter the CSS team code.')
         limit('import:' + ip, 10)
         return reply(
           await importPage(

@@ -1,0 +1,93 @@
+import {orgAction,authorizedOrg} from './orgdata.mjs'
+import {authenticate,exchange} from './signin.mjs'
+import {approvedRead} from './reader.mjs'
+
+const studio='https://foldmark.columbia-software-solutions.workers.dev'
+const attempts = new Map()
+function limit(key,max) {
+  const now=Date.now()
+  if (attempts.size>=4096) for(const [id,v] of attempts) if(v.until<=now)attempts.delete(id)
+  const prev=attempts.get(key)
+  if(!prev || prev.until<=now) {
+    if (attempts.size>=4096) return false
+    attempts.set(key,{until:now+60000,n:1})
+    return true
+  }
+  return ++prev.n<=max
+}
+async function readJSON(request,max) {
+  if(!request.body || Number(request.headers.get('Content-Length'))>max) return null
+  const stream=request.body.getReader()
+  const decoder = new TextDecoder('utf-8',{fatal:true})
+  let s='',size=0
+  try {
+    while(true){
+      const {value,done}=await stream.read()
+      if(done)break
+      size+=value.length
+      if(size>max){await stream.cancel();return null}
+      s+=decoder.decode(value,{stream:true})
+    }
+    const data=JSON.parse(s+decoder.decode())
+    return data && typeof data==='object' && !Array.isArray(data)? data:null
+  } catch {return null}
+}
+export default {
+  async fetch(request, env={}) {
+    const endpoint=new URL(request.url)
+    const allowed=request.headers.get('Origin')===studio
+    const headers={
+      'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
+      'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; sandbox",
+      Vary:'Origin',
+      ...(allowed && {'Access-Control-Allow-Origin':studio,'Access-Control-Allow-Headers':'Content-Type, X-Foldmark, Authorization',
+        'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Max-Age':'600'})
+    }
+    const json=(obj,status=200)=>Response.json(obj,{status,headers})
+    const fail=(status,error)=>json({error},status)
+    const expired=()=>fail(401,'Please sign in again to use Foldmark.')
+    if(!['/api/org','/api/read'].includes(endpoint.pathname)||endpoint.search)return fail(404,'Not found.')
+    if(!allowed)return fail(403,'Open Foldmark to continue.')
+    if(request.method==='OPTIONS')return new Response(null,{status:204,headers})
+    if(request.method!=='POST'||request.headers.get('X-Foldmark')!=='studio'||
+       !/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))return fail(400,'Invalid request.')
+    const db=env.WORKSPACES
+    if(!db) return fail(503,'The workspace service is unavailable.')
+    const ip=request.headers.get('CF-Connecting-IP')||'unknown'
+    const busy=()=>fail(429,'Too many requests. Please try again in a minute.')
+    if(!limit(ip,240))return busy()
+    const read = endpoint.pathname==='/api/read'
+    try {
+      const bearer=request.headers.has('authorization')
+      const email=bearer && await authenticate(db,request)
+      if((read || bearer) && !email) return expired()
+      const data=await readJSON(request,email && !read?12_020_000:8192)
+      if (!data) return fail(400,'Check your request. Shared drafts must fit within 12 MB.')
+      if(!email) {
+        if(data.action!=='exchange')return expired()
+        if(!limit('login:'+ip,25))return busy()
+        const session=await exchange(db,data)
+        return session?json(session):expired()
+      }
+      if(read) {
+        const {id,...input}=data
+        const site=await authorizedOrg(db,email,id)
+        const host=new URL(site.url).hostname.replace(/^www\./,'')
+        const inner=new Request(request.url,{method:'POST',headers:{
+          Origin:studio,'X-Foldmark':'studio','CF-Connecting-IP':ip,'Content-Type':'application/json'
+        },body:JSON.stringify(input)})
+        return await approvedRead(inner,env,host)
+      }
+      if(data.action==='logout'){
+        await authenticate(db,request,true)
+        return json({ok:true})
+      }
+      if(data.action==='apply'&&!limit('apply:'+email,6))return busy()
+      const admin=String(env.FOLDMARK_REVIEWERS||'').split(',').some(e=>e.trim().toLowerCase()===email)
+      return json(await orgAction(db,email,admin,data.action,data))
+    } catch(error) {
+      if([400,403,404,409,413,429].includes(error?.status))return fail(error.status,error.message)
+      return fail(500,'Foldmark could not complete this request. Try again shortly.')
+    }
+  }
+}

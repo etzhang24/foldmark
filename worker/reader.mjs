@@ -1,4 +1,4 @@
-// Standalone Cloudflare Worker. Do not expose this endpoint through a local
+// Internal page reader for the authenticated workspace Worker. Do not expose this endpoint through a local
 // development server. It relies on deployed Workers' global fetch() checking
 // the resolved IP at connection time, including after DNS changes.
 // https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections
@@ -127,12 +127,17 @@ async function readBytes(response, max, fail) {
   return bytes.subarray(0, size)
 }
 
-async function readPage(raw, self) {
+function checkSite(url, allowedHost) {
+  if (!allowedHost || url.hostname.replace(/^www\./,'') !== allowedHost)
+    throw new Problem(403, 'This address is outside the approved website.')
+}
+async function readPage(raw, self, allowedHost) {
   let url = address(raw)
   const signal = AbortSignal.timeout(18000)
   const seen = new Set()
   for (let hop = 0; hop <= 5; hop++) {
     if (url.hostname === self || seen.has(url.href)) unreadable()
+    checkSite(url,allowedHost)
     seen.add(url.href)
     // Fresh HTTPS GET only. Never copy request headers, cookies, referer,
     // authorization, body or Cloudflare routing options from the caller.
@@ -191,6 +196,7 @@ async function renderPage(browser, url) {
     }
     // Workers normally return a Response containing JSON {success,result,meta}.
     // Some implementations provide raw HTML or the already-decoded envelope.
+    let finalKnown = false
     let html = response
     if (typeof response?.ok === 'boolean') {
       if (!response.ok) {
@@ -206,11 +212,12 @@ async function renderPage(browser, url) {
     if (html && typeof html === 'object') {
       if (html.success === false) failed(html.meta?.status)
       if (html.meta?.status >= 400) failed(html.meta.status)
-      if (html.meta?.finalUrl) url = address(html.meta.finalUrl, url).href
+      if (html.meta?.finalUrl) {url = address(html.meta.finalUrl, url).href; finalKnown = true}
       html = html.result
     }
     if (typeof html !== 'string' || !html.includes('<') || html.includes('\0')) unreadable()
     if (encoder.encode(html).length > maxHTML) tooBig()
+    if(!finalKnown)throw new Problem(422,'The browser could not confirm the final site address. Use the standard import.')
     return { url, html, rendered: true }
   }
   try {
@@ -220,8 +227,7 @@ async function renderPage(browser, url) {
   }
 }
 
-export default {
-  async fetch(request, env = {}) {
+export async function approvedRead(request, env, allowedHost) {
     const endpoint = new URL(request.url)
     const allowed = request.headers.get('Origin') === studio
     const headers = {
@@ -232,7 +238,7 @@ export default {
       Vary: 'Origin',
       ...(allowed && {
         'Access-Control-Allow-Origin': studio,
-        'Access-Control-Allow-Headers': 'Content-Type, X-Foldmark',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Foldmark, Authorization, X-Workspace',
         'Access-Control-Allow-Methods': 'POST, OPTIONS',
         'Access-Control-Max-Age': '600',
       }),
@@ -260,13 +266,14 @@ export default {
           return error(503, 'Browser rendering is unavailable. Try importing the standard page.')
         throttle(ip, true)
       }
-      const page = await readPage(data.url, endpoint.hostname)
-      return Response.json(data.render ? await renderPage(env.BROWSER, page.url) : page, { headers })
+      const page = await readPage(data.url, endpoint.hostname, allowedHost)
+      const result = data.render ? await renderPage(env.BROWSER, page.url) : page
+      checkSite(new URL(result.url), allowedHost)
+      return Response.json(result, { headers })
     } catch (e) {
       if (e instanceof Problem) return error(e.status, e.message)
       if (e?.name === 'TimeoutError' || e?.name === 'AbortError')
         return error(504, 'This page took too long to load. Try again or use a saved HTML file.')
       return error(502, 'We couldn’t reach this page. Check its public address and try again.')
     }
-  },
 }

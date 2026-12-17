@@ -1,41 +1,154 @@
-# CSS team Builder
+# Approved workspaces
 
-This module turns a team member’s request into a proposed Foldmark edit. The editor still validates and previews the proposal. Only the person in the editor can apply it. The Builder cannot publish. A separate team workspace API releases only a reviewed revision with explicit editor approval.
+Run `node worker/build-access.mjs` and deploy the two generated Worker modules. Use a dedicated D1 database for these two Workers only. Tables use the fmorg_ prefix and are created when needed.
 
-## Building and deployment
+- Deploy `foldmark-login.mjs` to foldmark-login with the database bound as WORKSPACES. Protect this entire Worker with a dedicated Cloudflare Access policy allowing One-time PIN only. The callback uses the verified identity supplied by the Workers runtime. Do not add a public bypass or accept asserted email headers. This Worker has no static asset binding. The sign-in hostname and callback origin are fixed in signin.mjs.
+- Deploy `foldmark-reader.mjs` to foldmark-reader with the same WORKSPACES binding. Set FOLDMARK_REVIEWERS to a comma-separated list of exact verified reviewer emails. No reviewers are eligible if this variable is unset. Bind BROWSER for optional dynamic page capture. Keep deployed Workers’ outbound IP checks enabled. Do not expose the reader on localhost. The preflight endpoint is public. The service authenticates browser-bound ticket exchange and checks membership at read, load and save. Do not deploy the internal reader.mjs by itself.
+- Use `node build.mjs --pages` and upload pages-dist/index.html to foldmark. Hosts are pinned in studio/workspace.js, worker/signin.mjs and worker/workspace.mjs. The old builder's import endpoint requires the existing team code. Keep that secret separate from staff access.
+- One-use tickets last 90 seconds. Bearer sessions expire after four hours, stay in tab session storage and can be revoked on sign-out. Browser verification is separate from permission to use a site. Suspending a grant blocks future server requests under that grant. Downloaded files cannot be recalled. Staff can opt in to sharing, subject to reviewer confirmation. Retain only operationally necessary application information.
+- Run `node --test tests/*.test.mjs` for local checks. The access tests use simulated identity callbacks, SQLite transactions, and mocked site fetches.
 
-Run these commands from the Foldmark folder after installing the project dependencies.
+# Foldmark
+
+[Open Foldmark](https://foldmark.columbia-software-solutions.workers.dev/) to request a nonprofit website workspace from Columbia Software Solutions (CSS). Existing invitation links open the same sign-in process. A URL or an email address alone grants no editing privileges.
+
+## Request access
+
+1. Choose **Continue with email**. Verify your address with the one-time code Cloudflare sends to your inbox. Google Workspace, Microsoft and other email providers can receive the code.
+2. Enter your nonprofit’s name and public homepage. You may request access for everyone on a staff-only email domain. Use individual requests for shared providers, volunteers or domains that include people outside your team.
+3. CSS checks your connection to the website and reviews the request. Sign in again to check its status. No DNS change is required. This release does not send decision emails.
+4. Once approved, **Open workspace** loads your team’s last save or imports your approved homepage. Staff on an approved domain automatically see their site after verifying their own email.
+
+## Update the shared draft
+
+Click text to type, or select a photo to replace it. Drag the blue handle to move an element and its corner to resize it. **Find** locates elements by their wording. **Add** inserts a heading, paragraph, button or photo. **Pages** imports other pages on the same approved host. The bare address and its www alias are treated as one site. Other subdomains require their own approval. Keep projects below 24 pages and 12 MB of saved data.
+
+Choose **Save for team** to commit the draft, then **Home** to return to the workspace list. Other staff can reopen the saved version. A conflicting save is rejected. Download your local edits before reopening a newer team version. **Export** offers an editable HTML backup, a way to reopen that backup for the same website, and a static ZIP. Treat downloaded files as copies outside Foldmark’s access controls. Old browser-only drafts remain on their original device and are never auto-uploaded.
+
+Your original website stays unchanged. Check the phone preview and **Review** before exporting. Some styles, fonts and images still depend on the original servers. Source scripts, submissions and payments are inactive. Reconnect live services on a staging host before publishing. Only upload information authorized for sharing with your organization.
+
+## CSS review
+
+Sign in as a designated reviewer to see pending applications. Verify that the requester is authorized for the exact address, independently of their note. Confirm that only trusted staff receive addresses on the proposed email domain before granting team access. If in doubt, limit approval to the individual. Approval for an existing site gives access to its existing shared draft. Pause or restore each grant separately. A person may still qualify through another approved grant. Review authority alone does not grant access to team drafts.
+
+See [Worker setup](worker/README.md) for deployment and access controls.
+
+## Earlier section editor and offline practice
+
+The remaining instructions describe the older standalone section editor. The hosted site uses the approval workflow above. Its previous demo, section editor and direct import links no longer provide public editing access. Existing public review and live links retain their established token-based behavior.
+
+### Run a five-minute practice review
+
+1. Choose **Open editor**. Under **Tasks → Events & signups**, choose **Volunteer morning**. Change the date and time and set **Registration** to **Closed**. The same event changes on Home and Events. Other signups stay open.
+2. Try **Preview**. Open Events, check the order, and return to the editor. For a second route, choose **Builder** and try “Move Volunteer morning to January 9 at 2 pm and close registration for that event only.” Check the proposed date and accept or discard it.
+3. Choose **Review → Start practice review → Open review**. In the new tab use **Comment or approve** to leave a comment, approve, or request changes. The first decision is final. A revision with changes requested needs a new review.
+4. Return to the editor, refresh the review and choose **Publish practice site**. Practice links only work in this browser. Make a second update, approve and publish again, then select **Restore previous release**. This swaps the live copy and keeps the current editing draft intact.
+
+### Work with your team
+
+On the CSS deployment, **Review → Use CSS workspace** accepts the team code without enabling AI. **Save cloud draft** saves the full project, including notes. Keep a copy of the private project key from **Project access & removal**. To move to another browser, use the team code and that key in **Open a draft from another device**. Local changes require another explicit save. Do not store personal or confidential records in the demo.
+
+Use **Create review link** to create a read-only visitor preview with page comments. Anyone with the link can read it, comment or record the first decision. Share it only with the intended reviewer. Only the editor can release the approved copy to a stable public Foldmark URL. Editing the draft after approval requires another review to publish the changes. This service does not connect your custom domain, manage payments or receive form submissions. Use the existing provider's public signup or payment link. 
+
+Private notes, hidden sections, unused records and previous comments stay off the public site. Opt in to show scheduled announcements to reviewers before they start. Published announcements, event archives and button closing dates follow the sharing editor's time zone. Other future sections require a fresh review after their start date. The ZIP uses a different schedule that includes future and expired material and runs in visitors' browsers.
+
+**Update** keeps layout handles off the page. Use Tasks to edit hours, manage staff, check translations, schedule notices, replace photos or work with recurring events. Press **+** beside the page picker for layout choices, including a volunteer page, a searchable English and Spanish resource directory, and services with booking links. **Create a new site** offers nonprofit, business and blank starters.
+
+### Arrange the page yourself
+
+Choose **Open editor → Design** to arrange elements. Select a section, then use **Text**, **Image** or **Button** above the page to add an element.
+
+- **Move and resize.** Select the text or image you want. Drag its blue grip within the section, or focus the grip and use the arrow keys. Drag the side handle to change width or the corner to scale text or resize an image.
+- **Change sections.** Open **Style** and choose **Move to another section**. Fields belonging to a collection entry stay inside its card.
+- **Check the phone layout.** Switch to **Phone** to adjust positions separately for narrow screens. The wording and images are shared. Check **Desktop** and **Preview** for overlaps, especially after changing the length of a headline. **Auto layout** restores automatic placement for that section in the current view.
+
+Choose **Guide** to try again, or use **Import site → Try a sample import** to switch to a second fictional organization. Restore the previous draft in **History**. Use **Import site → Choose files** to reopen a downloaded editor copy.
+
+
+## Run the editor
+
+For a ready-to-run copy, [download the standalone editor](https://github.com/etzhang24/foldmark/raw/refs/heads/main/Foldmark.html) and open it in a current browser.
+
+To develop locally, use Node.js 24.14+ and npm. From the root of this fork run
 
 ```sh
-node --test tests/worker.test.mjs
-node worker/build.mjs
+npm ci
+npm run dev
 ```
 
-The second command writes the ES module to `../work/worker.mjs`. Rebuild when changing the supported operations in `studio/planner.js`. The build extracts a strict OpenAI JSON schema and instructions from the same operation definitions used by the editor.
+Open [the local editor](http://127.0.0.1:4317). For a standalone copy, run `npm run build` and open `dist/index.html` in a current browser. The editor, fonts, example and illustrations are in one file. No account or model is required. The sample is fictional.
 
-Deploy the module to the designated API Worker. If it also serves the site, bind the public build directory as `ASSETS`. The API accepts same-origin calls and cross-origin calls from the exact public Foldmark editor under Columbia Software Solutions. If the editor moves, update the allowed origin before rebuilding.
+## Try a real handoff
 
-Set two **separate** secrets on the Worker. Standard Worker secrets and Secrets Store bindings both work.
+1. In the sample, enter **Add photos to board members** in Builder. Review the plan, apply, and open a person's record. Upload a headshot and give it a description.
+2. In **Content → Events**, edit an event. Both the homepage and Events use that record. In Preview, set a date after the event. It disappears from both pages while remaining in Content.
+3. Try **Create a volunteer page**. Add your approved signup destination, a meeting point, and anything volunteers should bring. A button can be shared across the whole site. Editing one event keeps other registrations intact unless you choose to edit all placements. It can switch to a waitlist URL or show a message after a closing date.
+4. Try **Add a Resources collection with Phone and Address; Make Resources searchable**. Add a second text field for a translated description. A visitor can search across the entries. For a business, try **Add a Services collection with Price and Description**.
+5. In the top-left project menu, choose **Make a handoff copy**. This creates a private, standalone editor containing this draft. Changes to that copy are independent. Use **Save project file** to exchange a smaller JSON file. Import it later to keep editing.
 
-- `OPENAI_API_KEY` is a project key authorized to call Chat Completions with `gpt-6.2-sol`. Keep this key in Cloudflare.
-- `FOLDMARK_TEAM_CODE` is a separate random code for the leadership demo. Use 24 or more random letters and digits. The Worker accepts 8 to 128 printable ASCII characters without spaces. Share the team code privately and rotate it after the demonstration.
+## Bring an existing site
 
-Do not place secrets in HTML, URLs, version control, screenshots, logs or the OpenAI request body. People who know the team code can use the project’s API credits. For a larger pilot, switch to individual user authentication and configure a spending control appropriate for the project.
+**Import site** accepts a Foldmark project, a Site Move Kit draft, WordPress XML, pasted HTML, or a batch of saved HTML pages and local JPEG, PNG and WebP files. Select the homepage and the other pages together. An index.html file goes first. Enter the homepage under **Website address** and choose **Read website**. Where the original host allows cross-origin requests, Foldmark reads that page and offers public top-level links from its menu. Select up to seven additional pages, then **Add selected pages** and **Open project**. Check any skipped pages. Unselected pages and some interactive tabs still point to the original website. This import builds editable sections from HTML. It does not reproduce a site's original CSS, JavaScript, backend or nested archives. On the CSS deployment, approved hosts also have a restricted server fallback.
 
-## Behavior and checks
+**Copy photos from this website** tries up to 70 distinct JPEG, PNG or WebP addresses on the same origin. Multi-page sites that allow direct browser access support up to 120, using smaller images for large imports. Turn it off to skip remote photo downloads. When several photos share one link, Foldmark turns them into an editable gallery with one shared button. Foldmark saves compressed still images in the draft so it doesn't need the old site to display them. It skips external hosts, URLs with queries, redirects, files over 1.75 MB and pictures it cannot read or fit. Image files on another domain can be added manually. Animated images become stills. Check image descriptions before publishing.
 
-- `GET /api/status` reports the configured model and whether both secret bindings are present. It cannot verify the OpenAI project’s access or available credits.
-- `POST /api/plan` receives the team code in the `X-Team-Code` header. Text-only requests send the prompt, selected content and a filtered site outline to OpenAI. The Worker returns validated operations. Builder can only apply a proposal to the draft after the editor chooses **Apply changes**.
-- **Review desktop and phone previews** is enabled by default in Team AI. Each visual request also sends two JPEG images of the visitor-facing draft, layout measurements and a summary of attempted edits to OpenAI. Visible names, unpublished copy and photos can appear in these images. Use only material approved for sharing. Clear the checkbox before sending a text-only request. **Builder → Check layout** runs entirely in the browser.
-- The browser coordinates up to three model calls per visual request. It renders the candidate after each edit so Sol can inspect both sizes again. Each call returns a short observation and a list of changes, which can be empty. The third pass is read-only. The Worker rejects operations on a final pass. The editor keeps draft and candidate separate until the user applies the proposal.
-- Each call uses low reasoning effort, a 4,096-token completion limit including reasoning, a 45-second request timeout and `store: false`. Each image data URL is limited to 620,000 characters. Local throttles limit planning to 10 calls per minute per IP and 40 per minute per Worker isolate. These throttles reset across isolates and deployments. An optional Cloudflare rate limiter binding named `FOLDMARK_RATE_LIMIT` adds a per-IP check.
-- To verify the setup with a real model call, select a sample heading, enable Team AI and request “Make this heading easier to read on a phone. Keep the wording and desktop layout.” Inspect both previews, check the observations, then discard the proposal and confirm the original draft is unchanged. Repeat with visual review off for a text-only change. An invalid code should fail before model access. The local controls still work without OpenAI.
+Compare introductory excerpts and check the import report. In Review, replace missing forms, links, photos or widgets, or explicitly confirm omissions. For a larger capture, the original [migration tool](https://github.com/etzhang24/foldmark/tree/afef9a7c50200aad94f27bf4b0cb1d1263749712) is preserved in the fork history. Run it separately, then import its saved draft here.
 
-## CSS workspace
+The importer builds an editable interpretation. It can infer some repeated cards and directory tables, share links and flag missing media. Review the results. It doesn't copy original code, scripts, custom styling, private data stores, forms or payment processing. Use approved external services for registration, giving, appointments, videos and documents. Keep participant data and credentials out of public site content.
 
-Run `node worker/build.mjs --release` to regenerate the deployable module `worker/foldmark-worker.mjs`. Keep this module in sync with the source. The static Worker receives only the generated `pages-dist/index.html`. The separate foldmark-builder Worker receives the ES module and keeps its existing server-side secrets. Bind the dedicated D1 database as `FOLDMARK_DB` on that Worker. Tables are created on first use. No cloud access is required for local editing or on-device practice.
+## Edit and release
 
-- POST `/api/cloud` requires the team code and a random project key. Save, share, publish, restore, revoke, unpublish and delete use the last seen version to reject conflicting writes. A key cannot be recovered by listing other people's projects.
-- POST `/api/view` accepts a revocable review or live token. POST `/api/feedback` accepts a review token. Link access is not identity verification. Pending reviews have a maximum of 50 comments. A decision locks feedback. Replacing a review discards its comments, and publishing retires the review link.
-- Storage holds one saved private draft, the current review, and at most two releases per workspace. The demo is capped at 256 workspaces, 350 MB of document payloads and 6 MB per upload. A team code and workspace key together authorize deletion. The demo has no per-user roles.
-- POST `/api/import` accepts public HTTPS HTML from the CSS website and any exact hostnames listed in the optional comma-separated `FOLDMARK_IMPORT_HOSTS` variable. Only add approved public hosts. When photo copying is on, the editor may ask for up to ten image files per request from the exact same approved origin. Only static JPEG, PNG and WebP paths are accepted. No cookies, query strings or redirects are used for these requests. Each batch stops after eight seconds or 4 MB of image bytes. Saved HTML and local media can be imported without a relay.
+- **Pages** contains the section order. Drag a row or use the movement buttons in its panel. Select a section on the site to change its layout, background, spacing, size and visibility dates.
+- **Content** manages collections and shared buttons. In Update mode, expand the field settings to add a translation or another field. An edit applies to every place that uses that record. Auto-archive uses the first date field and the visitor's local calendar. Date ranges are inclusive. Scheduled or expired sections still exist in public HTML. Hide a section explicitly to exclude it from a new build.
+- **Design → Theme** sets the name, logo, palette, heading font and navigation button for the site.
+- **History** holds ten local snapshots. The last draft autosaves in IndexedDB when available. Save project files as backups. A browser draft, an editor handoff, and a live release are separate.
+- **Review** flags missing links, dates, image descriptions and route conflicts. Check each destination and manually test submission or payment in the provider's test environment. Upload the **contents** of the public ZIP to a static host serving the root of a domain. The ZIP includes a redirect file and route map. Configure redirects separately if the host ignores `_redirects`.
+- **Review → Verify published pages** checks each page's revision marker over HTTPS. If the host blocks cross-site checks, supply HTML files saved from the deployed site. The marker identifies a project revision. It cannot confirm successful payments, form delivery, or that a host hasn't modified the HTML. Keep the previous release for rollback.
+
+## Connect a local project to a repository
+
+Use a dedicated Foldmark JSON file in a private checkout. Set `FOLDMARK_PROJECT` to the path of that existing file before running `npm run dev`. Use **Import site → Open connected project**. The project menu offers an explicit write back to that file with a revision check and previous-file backup. Refreshing the browser restores a local draft only. Reopen the connected project to reconnect. No Git command, push, or public deployment runs in the editor.
+
+For a CI build with that file, run `npm run build:site -- /path/to/site.json` in a clean checkout. Publish only `public-site/`. An optional second argument names a fresh output directory. The build refuses to replace a nonempty directory. A repository can keep using its normal review and deployment process. This contract applies to Foldmark JSON, not arbitrary React components or an existing Pages CMS configuration.
+
+## Builder
+
+### Check a page without sending it anywhere
+
+Open the page you want to check and choose **Builder → Check layout**. Foldmark renders desktop and phone previews in your browser and flags possible layout problems. This check uses no team code or OpenAI credits. Inspect both previews yourself before publishing.
+
+### Team AI on the CSS demo
+
+1. Select the sample headline, choose **Builder → Team AI**, enter the CSS team code privately and select **Use Team AI**. The first request checks the code. Reloading clears it.
+2. **Review desktop and phone previews** is on by default when you enable Team AI. Leave it on for a layout change. For a text-only request, turn it off before submitting.
+3. Try “Make this headline easier to read on a phone. Keep the wording and desktop layout.” Choose **Preview changes**. GPT-6.2 Sol inspects both views, proposes edits and can check and correct the new layout within three passes. A final pass is read-only.
+4. Compare the result on desktop and phone. Choose **Apply changes** to update the draft or discard the proposal. Builder cannot publish your site.
+
+**What goes to OpenAI.** Each Team AI request sends your prompt, selected text and a site outline through the CSS Worker to OpenAI. The outline can include page names and paths, section titles, text snippets, layout details, collection field names and button labels. Visual review also sends desktop and phone images of the draft page, layout warnings and a summary of attempted changes. The images can show unpublished text, photos, names and other visible details. Only use content you have permission to share. Private project notes and the CSS team code stay out of the model request.
+
+Turning off visual review keeps the images out of the request. Choose **OpenAI on → Switch to local commands** to work without sending requests to OpenAI.
+
+### Local commands
+
+By default, an offline command parser maps requests to a limited set of tools. Separate up to ten changes with semicolons. A failed step leaves the draft intact. A preview must be accepted before a change is applied.
+
+- **Move Events above Programs**
+- **Add a banner saying Registration is open until 2027-06-30**
+- **Add a FAQ section; Reuse the Donate button**
+- **Add a link field called Website to Board members**
+- **Make Programs searchable**
+
+For broader wording, the optional local server accepts `FOLDMARK_ENDPOINT` (a full HTTPS or loopback chat completions URL), `FOLDMARK_MODEL` and `FOLDMARK_KEY` from the environment. The provider must support JSON mode. Set these privately on the server. Choose the connected model in the expanded Builder to send a request and an outline of the site, including page and section titles, collection field names and button labels. Do not put confidential information in prompts or labels. Provider charges can apply. Both modes use the same validated actions. Neither can execute generated code or publish.
+
+## Development
+
+```sh
+npm run check
+npx playwright install chromium
+npm run test:browser
+```
+
+The browser test accepts a Chromium executable via `CHROME`. For a static build use `npm run build:pages` and `PAGES_URL=build npm run test:browser`. Host only the generated editor or the published site, never the local bridge, backups, or project source.
+
+Foldmark is an independent rebuild of [Site Move Kit](https://github.com/columbiasoftwaresolutions/site-move-kit). The active product lives in `studio/` and the root build, server and renderer. Earlier migration code remains for reference in `src/`, `kit/`, `server/` and `shared/`. To use the legacy importer, open its pinned version linked above in a separate checkout. MIT covers project code. Fonts retain their own licenses. Use only content you have permission to publish.
+
