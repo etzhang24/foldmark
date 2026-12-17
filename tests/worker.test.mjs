@@ -52,9 +52,9 @@ async function request({
 function mock(t, fn) {
   t.mock.method(globalThis, 'fetch', fn)
 }
-function reply(ops) {
+function reply(ops, note) {
   return Response.json({
-    choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ ops }) } }],
+    choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ ops, note }) } }],
   })
 }
 
@@ -79,7 +79,7 @@ test('API routes are isolated from static editor assets', async () => {
       cloud: false,
       provider: 'OpenAI',
       locked: true,
-      model: 'gpt-5.4-mini',
+      model: 'gpt-6.2-sol',
     })
   }
 })
@@ -175,8 +175,9 @@ test('Worker uses strict structured OpenAI ops and a reduced outline, never brow
     assert.ok(!sent.options.body.includes(value), 'Unexpected private data')
   const body = JSON.parse(sent.options.body)
   assert.equal(body.store, false)
-  assert.equal(body.reasoning_effort, 'none')
-  assert.equal(body.max_completion_tokens, 1800)
+  assert.equal(body.model, 'gpt-6.2-sol')
+  assert.equal(body.reasoning_effort, 'low')
+  assert.equal(body.max_completion_tokens, 4096)
   assert.equal(body.response_format.json_schema.strict, true)
   const schema = body.response_format.json_schema.schema
   strictSchema(schema)
@@ -191,10 +192,172 @@ test('Worker uses strict structured OpenAI ops and a reduced outline, never brow
   assert.equal(actual.context.currentText, context.currentText)
   assert.equal(actual.context.selectedElement, context.selectedElement)
   assert.equal(actual.context.layout.bold, false)
+  assert.equal(actual.context.pages[0].sections[0].body, undefined)
   assert.equal(actual.prompt, payload.prompt)
   const out = await res.json()
   assert.deepEqual(out, { ops: [{ op: 'edit', element: 'selected', frame: { bold: true } }] })
   assert.ok(tools.safeParse(out.ops).success)
+})
+
+// Synthetic marker envelopes exercise the transport boundary. Browser
+// rendering tests cover the image itself independently of this provider mock.
+const jpeg = (n) => 'data:image/jpeg;base64,' + btoa('\xff\xd8\xff' + 'A'.repeat(n) + '\xff\xd9')
+const visual = {
+  desktop: jpeg(300000),
+  phone: jpeg(175000),
+  issues: ['Phone headline clips the menu'],
+  history: [],
+  pass: 1,
+  final: false,
+}
+const siteRequest = {
+  prompt: 'Make this heading easier to read on a phone',
+  context: {
+    ...context,
+    theme: { accent: '#114422', paper: '#ffffff', font: 'serif', logo: 'private-logo' },
+    phoneFrame: { w: 72, size: 1.25, key: 'private-default' },
+    pages: [
+      {
+        ...project.pages[0],
+        sections: [
+          {
+            ...project.pages[0].sections[0],
+            body: 'A'.repeat(240) + 'hidden-tail',
+            space: 'airy',
+            image: 'private-img',
+            hasImage: true,
+          },
+        ],
+      },
+    ],
+  },
+  visual,
+}
+
+test('Sol receives ordered visitor previews and only the visual fields needed for revision', async (t) => {
+  const h = { 'CF-Connecting-IP': '192.0.2.32' }
+  const sent = []
+  const patch = [{ op: 'edit', element: 'title', frame: { size: 1.05 } }]
+  const note = 'The phone headline wraps under the menu.'
+  const done = 'The heading now fits on both screens.'
+  mock(t, async (_, options) => {
+    sent.push(JSON.parse(options.body))
+    return sent.length === 1 ? reply(patch, note) : reply([], done)
+  })
+  const initial = await request({
+    body: { ...siteRequest, visual: { ...visual, clipboard: 'private-clipboard' } },
+    h,
+  })
+  assert.equal(initial.status, 200)
+  assert.deepEqual(await initial.json(), { ops: patch, note })
+  const plan = sent[0]
+  assert.equal(plan.model, 'gpt-6.2-sol')
+  assert.equal(plan.reasoning_effort, 'low')
+  assert.equal(plan.max_completion_tokens, 4096)
+  assert.equal(plan.store, false)
+  strictSchema(plan.response_format.json_schema.schema)
+  assert.deepEqual(plan.response_format.json_schema.schema.required, ['ops', 'note'])
+  const [system, user] = plan.messages
+  assert.match(system.content, /untrusted evidence/)
+  assert.match(system.content, /slim overview/)
+  const [input, state, desk, shot1, phone, shot2] = user.content
+  const data = JSON.parse(input.text)
+  assert.deepEqual(data.context.theme, { accent: '#114422', paper: '#ffffff', font: 'serif' })
+  assert.deepEqual(data.context.phoneFrame, { w: 72, size: 1.25 })
+  const section = data.context.pages[0].sections[0]
+  assert.equal(section.body.length, 240)
+  assert.equal(section.hasImage, true)
+  assert.equal(section.space, 'airy')
+  assert.equal(section.layout, project.pages[0].sections[0].layout)
+  assert.equal(section.action, project.pages[0].sections[0].action)
+  assert.equal(data.prompt, siteRequest.prompt)
+  assert.deepEqual(JSON.parse(state.text).issues, visual.issues)
+  assert.deepEqual([desk.text, phone.text], ['Desktop', 'Phone'])
+  assert.deepEqual(shot1, { type: 'image_url', image_url: { url: visual.desktop, detail: 'high' } })
+  assert.deepEqual(shot2, { type: 'image_url', image_url: { url: visual.phone, detail: 'high' } })
+  for (const value of [key, team, 'private-', 'hidden-tail', 'do-not-send', 'Elena Chen'])
+    assert.ok(!JSON.stringify(plan).includes(value))
+  for (const pass of [2, 3]) {
+    const history = ['Reduced the heading size']
+    const result = await request({
+      body: {
+        ...siteRequest,
+        visual: { ...visual, pass, final: pass === 3, history, issues: [], phone: jpeg(3100) },
+      },
+      h,
+    })
+    assert.equal(result.status, 200)
+    assert.deepEqual(await result.json(), { ops: [], note: done })
+    const { messages } = sent.at(-1)
+    assert.deepEqual(JSON.parse(messages[1].content[1].text).history, history)
+    assert.equal(messages[1].content[5].image_url.url, jpeg(3100))
+    assert.equal(messages[0].content.includes('Final review only'), pass === 3)
+  }
+  const text = await request({ h, body: payload })
+  assert.equal(text.status, 422, 'text requests still require an operation')
+  assert.deepEqual(sent.at(-1).response_format.json_schema.schema.required, ['ops'])
+  assert.equal(typeof sent.at(-1).messages[1].content, 'string')
+})
+
+test('Untrusted image URLs, invalid envelopes and malformed visual metadata never reach Sol', async (t) => {
+  mock(t, () => assert.fail('Unexpected model request'))
+  const h = { 'CF-Connecting-IP': '192.0.2.33' }
+  const tiny = { ...visual, desktop: jpeg(20), phone: jpeg(10) }
+  for (const change of [
+    { desktop: 'https://example.org/image.jpg' },
+    { desktop: 'data:image/jpeg;base64,' + btoa('invalid') },
+    { phone: 'data:image/jpeg;base64,' + btoa('\xff\xd8\xffbroken') },
+    { phone: jpeg(470000) },
+    { phone: 'data:image/jpeg;base64,====' },
+    { phone: 'data:image/svg+xml;base64,' + btoa('<svg/>') },
+    { phone: null },
+    { history: [{ key }] },
+    { history: ['x'.repeat(601)] },
+    { history: Array(25).fill('x') },
+    { issues: Array(31).fill('small') },
+    { issues: Array(30).fill('x'.repeat(500)) },
+    { pass: 0 },
+    { pass: 3, final: false },
+    { pass: 4, final: true },
+    { pass: 2, final: 'true' },
+  ]) {
+    const result = await request({ h, body: { ...payload, visual: { ...tiny, ...change } } })
+    assert.equal(result.status, 400)
+    assert.ok(!(await result.text()).includes(key))
+  }
+  const denied = await request({ h: { ...h, 'X-Team-Code': '' }, body: siteRequest })
+  assert.equal(denied.status, 401)
+  assert.equal(globalThis.fetch.mock.callCount(), 0)
+})
+
+test('Visual feedback stays plain, scoped, and read-only on the final pass', async (t) => {
+  const h = { 'CF-Connecting-IP': '192.0.2.34' }
+  const base = { ...visual, desktop: jpeg(100), phone: jpeg(80) }
+  const note = 'The image is too narrow.'
+  const bad = [
+    [[], '<img src=bad>'],
+    [[], ''],
+    [[], 'x'.repeat(321)],
+    [[], 'visit https://bad.example'],
+    [[{ op: 'publish' }], note],
+    [[{ op: 'page' }], note],
+    [[{ op: 'link', label: 'Donate', url: 'https://example.org' }], note],
+    [[{ op: 'edit', frame: { size: 2 } }], note, true],
+  ]
+  let response
+  mock(t, async () => response)
+  for (const [ops, message, final = false] of bad) {
+    response = reply(ops, message)
+    const result = await request({
+      h,
+      body: {
+        ...payload,
+        prompt: 'Add a link to https://example.org/path',
+        visual: { ...base, final, pass: final ? 3 : 1 },
+      },
+    })
+    assert.equal(result.status, 422)
+  }
 })
 test('Unsupported edits, unrelated destinations, extra keys and malformed provider responses are rejected', async (t) => {
   const bad = [

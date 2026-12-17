@@ -166,3 +166,17 @@ test('Only identical overlapping events can be shared, after explicit approval',
   small.items[1].values.name = 'Another shift'
   assert.equal(calendarMatch(site), undefined)
 })
+
+test('Imported section links must keep pointing to a visible section in the export', () => {
+  const {site,section,page} = pantry()
+  delete site.migration
+  const dest = block('text',{title:'Activities'})
+  page.sections.push(dest)
+  site.actions.push(newAction('Programs', '/#foldmark-'+dest.id))
+  section.action = site.actions[0].id
+  assert.deepEqual(audit(site),[])
+  dest.hidden = true
+  assert.throws(()=>bundle(site,()=>''),/visible section/)
+  page.sections.pop()
+  assert.throws(()=>bundle(site,()=>''),/visible section/)
+})
