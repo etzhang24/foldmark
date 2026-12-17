@@ -1,0 +1,8 @@
+{
+  "name": "foldmark-site",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.2.0" },
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "fflate": "0.8.3" }
+}
