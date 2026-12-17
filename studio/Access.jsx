@@ -17,7 +17,8 @@ const shortDate = value => {
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : ''
 }
 const questions=[
-  ['Will my changes appear on our live site?', 'No. Foldmark edits a separate copy. Save for team updates the shared draft. When it’s ready, you can download the website files for whoever manages your hosting.'],
+  ['Will my changes appear on our live site?', 'No. Save for team updates your shared draft. Staging lets you share a read-only version for review. Your live website stays unchanged until someone deploys the exported files to your host.'],
+  ['How can I share a preview?', 'In the editor, choose Staging to put a copy on a private team link. Only approved teammates can open it. For an outside reviewer, you can create a separate seven-day guest link. Anyone with that link can view the staged version until it expires, you revoke it, or you change the staged version.'],
   ['Can everyone on our team sign in?', 'You can request access for a staff-only email domain. Once approved, colleagues can sign in with their own work emails. If you use a shared provider like Gmail or a campus address, each person can apply individually.'],
   ['Do I need a developer to get started?', 'You only need your email and public homepage address. You can leave your hosting and DNS settings alone. You may need help publishing the exported files.'],
   ['What happens to forms and donations?', 'Your live forms keep working as usual. Foldmark disables payments, form submissions and scripts in the editor. Some layouts may look different, and some exported images still load from the original site. Reconnect and test interactive features before publishing.'],

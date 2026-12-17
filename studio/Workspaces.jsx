@@ -4,8 +4,11 @@ import {WorkspaceEditor} from './Original.jsx'
 import {signIn,signOut,orgAPI,resumeLogin,clearLogin} from './workspace.js'
 import {readLayout,restoreLayout,sameSite} from './layoutProject.js'
 import {Btn,Modal} from './ui.jsx'
+import {PreviewAccess} from './PreviewAccess.jsx'
+import {previewIntent,rememberPreview} from './stageLinks.js'
 
 export function Workspaces(){
+  const [preview]=useState(previewIntent)
   const [user,setUser]=useState(null),[busy,setBusy]=useState(true),[error,fail]=useState('')
   const [editing,setEditing]=useState(null),[opening,setOpening]=useState(null)
   const job=useRef(),current=useRef()
@@ -49,7 +52,7 @@ export function Workspaces(){
   },[user?.email])
   async function login(){
     setBusy(true);fail('')
-    try {await signIn()}catch{fail('Allow storage in this browser to finish signing in.');setBusy(false)}
+    try {rememberPreview(preview);await signIn()}catch{fail('Allow storage in this browser to finish signing in.');setBusy(false)}
   }
   async function open(org){
     job.current?.abort()
@@ -67,6 +70,7 @@ export function Workspaces(){
       if(!ctl.signal.aborted){current.current=null;if(e.status===401)expire();else fail(e.message)}
     }finally{if(job.current===ctl)setOpening(null)}
   }
+  if(preview)return <PreviewAccess id={preview} user={user} login={login} busy={busy} error={error} logout={()=>signOut().catch(()=>expire())}/>
   if(!user)return <AccessIntro busy={busy} login={login} error={error}/>
   if(editing)return <WorkspaceEditor {...editing} home={()=>{
     current.current=null;setEditing(null);refresh().catch(e=>e.status===401?expire():fail(e.message))

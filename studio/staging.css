@@ -1,0 +1,42 @@
+.modal .fmStage {font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.modal .fmStage p {margin:0 0 15px;font-size:14px}
+.fmStage h3 {margin:0 0 8px;font-size:16px;letter-spacing:-.02em}
+.fmStage strong,.fmStage summary {font-weight:580;color:var(--fm-ink)}
+.fmStage small {display:block;font-size:13px}
+.fmStage .row {flex-wrap:wrap}
+.fmStage .btn {white-space:normal;min-width:0}
+.fmStageTop:focus {outline:none}
+.modal .fmStageTop .fmStageNotice,.modal .fmStage [role=alert] {
+  padding:10px 12px;border-radius:var(--fm-control);background:#eaf6ef;color:#215b43
+}
+.modal .fmStage [role=alert] {background:#fff0eb;color:#8e2d22}
+.fmStageVersion {margin-bottom:5px}
+.fmStageLink {margin-bottom:12px}
+.fmStageLink .row {flex-wrap:nowrap}
+.fmStageLink .btn {flex:none}
+.fmStageLink input {
+  width:100%;min-width:0;height:38px;padding:8px 10px;border:1px solid var(--fm-line);
+  border-radius:var(--fm-control);color:#425576;background:#f7f9fc;text-overflow:ellipsis;
+  font:13px/1.5 var(--fm-mono)
+}
+.fmStageLink small {color:#215b43;margin-top:6px}
+.fmStageActions+p {margin-top:12px!important}
+.fmStageActions {gap:8px}
+.modal .fmStage details {margin:0;padding:0;border-color:var(--fm-line)}
+.modal .fmStage details:first-of-type {margin-top:18px}
+.modal .fmStage summary {font-size:14px;padding:15px 0}
+.modal .fmStage summary:hover {color:var(--blue)}
+.modal .fmStage details[open] {padding-bottom:16px}
+.fmStageEntry {border-top:1px solid #edf0f5;padding:9px 0;font-size:13px}
+.fmStageEntry strong {color:#215b43}
+.fmStageStop {border-top:1px solid var(--fm-line);padding-top:9px}
+.fmStageStop .btn {margin-left:-10px}
+@media (max-width:480px) {
+  .fmStageLink input {font-size:16px;height:44px}
+  .fmStageActions .btn {flex:1 0 auto;max-width:100%}
+  .layoutEditor .modal .fmStage .btn {min-height:44px}
+}
+@media (max-width:360px) {
+  .fmStageLink .row {flex-wrap:wrap}
+  .fmStageLink .btn {width:100%}
+}

@@ -10,6 +10,7 @@ import {checkLayout,watchHeader} from './layoutCheck.js'
 import {host,readLayout,restoreLayout,readCopy,pageKey,addPages,editableLayout,pageLimit,captureDocument,choices} from './layoutProject.js'
 import styles from './original.css'
 import {orgAPI} from './workspace.js'
+import {Staging} from './Staging.jsx'
 
 const embedded = document.getElementById('foldmark-layout')
 const layoutId = project => 'layout-' + project.id
@@ -148,8 +149,8 @@ function Editor({initial,home,workspace}) {
   const copying=useRef(), [saving,sending]=useState(false), [failure,saveError]=useState('')
   const [replacement,setReplacement]=useState(null)
   const saveLabel=()=>version.current?'Saved for team':'New copy'
-  async function share(){
-    if(saving||!workspace)return
+  async function saveDraft(){
+    if(saving||!workspace)throw Error('Please wait for the current save.')
     flush()
     const count=changed.current
     sending(true);stored('Saving…')
@@ -158,10 +159,23 @@ function Editor({initial,home,workspace}) {
       const result=await orgAPI('save',{id:workspace.id,version:version.current,project:clean})
       version.current=result.version;last.current=count
       stored(changed.current===count?'Saved for team':'Unsaved edits')
-      notify(changed.current===count?'Saved for your team. Your live website is unchanged.':'Save again to include your latest changes.')
+      return result.version
     }catch(e){
-      stored('Unsaved edits');saveError(e.message);popup('saveProblem')
+      stored('Unsaved edits')
+      throw e
     }finally{sending(false)}
+  }
+  async function share(){
+    if(saving||!workspace)return
+    try {
+      await saveDraft()
+      notify(changed.current===last.current?'Saved for your team. Staging and your live site are unchanged.':'Save again to include your latest changes.')
+    } catch(e){saveError(e.message);popup('saveProblem')}
+  }
+  async function saveForStage(){
+    const savedVersion=await saveDraft()
+    if(changed.current!==last.current)throw Error('More edits came in while saving. Try again to include them.')
+    return savedVersion
   }
   async function pickCopy(input){
     const item=input.files?.[0];input.value=''
@@ -468,6 +482,7 @@ function Editor({initial,home,workspace}) {
         <Btn label="Redo" i="redo" onClick={()=>rewind(true)} disabled={!redo.current.length}/></>}
         <Btn className="border origCompact" label={preview?'Edit':'Preview'} i={preview?'edit':'eye'} onClick={()=>togglePreview(!preview)}><span>{preview?'Edit':'Preview'}</span></Btn>
         {workspace&&<Btn className="primary origTeamSave" onClick={share} disabled={!ready||saving||!!busy}>{saving?'Saving…':'Save for team'}</Btn>}
+        {workspace&&<Btn className="border origStage" i="link" disabled={!ready||saving||!!busy} onClick={()=>{flush();popup('stage')}}>Staging</Btn>}
         <Btn className={workspace?'border origCompact':'primary'} label="Export" i="download" onClick={()=>{flush();popup('export')}}><span>Export</span></Btn>
       </div>
     </header>
@@ -561,6 +576,8 @@ function Editor({initial,home,workspace}) {
       <Btn className="border full" onClick={()=>popup('')}>Cancel</Btn>
       <Btn className="primary full" onClick={useCopy}>Open this copy</Btn>
     </Modal>}
+    {workspace&&modal==='stage'&&<Staging workspace={workspace} version={version.current}
+      dirty={last.current!==changed.current} save={saveForStage} close={()=>popup('')}/>}
     {modal==='saveProblem'&&<Modal title="Check your draft" close={()=>popup('')}>
       <p role="alert">{failure}</p><p>You can download a copy to keep your work before reopening the workspace.</p>
       <Btn className="primary full" onClick={download}>Download editable copy</Btn>
