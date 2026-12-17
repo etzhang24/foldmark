@@ -29,6 +29,7 @@ test('setup page registers only the canonical Worker address and signs status ch
   const html=await page.text()
   assert.equal(page.status,200)
   assert.ok(html.includes(host)&&html.includes('Return to Foldmark')&&!html.includes(env.FOLDMARK_CODE))
+  assert.match(html,/original tab/)
   await request('/',{method:'HEAD'},host,ctx)
   await request('/',{},domain,ctx)
   await Promise.all(work)

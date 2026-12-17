@@ -485,3 +485,37 @@ test('Nonprofit-owned hosting from sign-in to discovery, publication, failed del
   delete account.FOLDMARK_CODE
   assert.match(await visit(),/Fundraiser 1/)
 })
+
+test('Guided setup rejects expired or rotated codes, other hosts and wrong signatures before connecting',async t=>{
+  const host='garden.nonprofit.workers.dev'
+  let signer,visits=0
+  const {db,org,approvedTeam}=fixture(t,async(url,opts)=>{
+    visits++
+    assert.equal(opts.redirect,'manual')
+    const u=new URL(url)
+    return Response.json({release:null,signature:await signer('check\n'+host+'\n'+u.searchParams.get('challenge')+'\n')})
+  })
+  const {member,id}=await approvedTeam('install@garden.org')
+  const {createHmac}=await import('node:crypto')
+  const start=async()=>{
+    const {code,proof}=await org(member,'deliveryStart',{id})
+    const hash=await digest(code.split('.')[1])
+    signer=value=>createHmac('sha256',hash).update(value).digest('hex')
+    return {id,host,proof,publishers:[]}
+  }
+  const expired=await start()
+  db.db.prepare('UPDATE fmlaunch_pairs SET expires=? WHERE site=?').run(Date.now()-1,id)
+  await org(member,'deliveryFinish',expired,409)
+  assert.equal(visits,0)
+  const old=await start(),oldSigner=signer,pair=await start()
+  await org(member,'deliveryFinish',old,403)
+  await org(member,'deliveryFinish',{...pair,host:'https://'+host+'@other.test/'},400)
+  assert.equal(visits,0)
+  await org(member,'deliveryFinish',{...pair,host:'wrong.nonprofit.workers.dev'},409)
+  const current=signer
+  signer=oldSigner
+  await org(member,'deliveryFinish',pair,409)
+  signer=current
+  assert.equal((await org(member,'deliveryFinish',pair)).connected,true)
+  assert.equal(visits,3)
+})
