@@ -265,3 +265,52 @@ test('Preflight permits bearer tokens only for the application origin and the au
   delete env.WORKSPACES
   await org(null,'exchange',proof,503)
 })
+
+test('Only the dedicated read-only viewer can redeem preview passes, which cannot edit a workspace',async t=>{
+  const {env,org,approvedTeam,login}=fixture(t)
+  const {member,id}=await approvedTeam()
+  const viewer='https://foldmark-preview.columbia-software-solutions.workers.dev'
+  const preview=async (data,status=200,extra={},method='POST')=>{
+    const result=await api.fetch(new Request(reader+'/api/preview',{
+      method,headers:{Origin:viewer,'X-Foldmark':'preview','Content-Type':'application/json',...extra},
+      body:method==='POST'?JSON.stringify(data):undefined
+    }),env)
+    assert.equal(result.status,status)
+    assert.equal(result.headers.get('Cache-Control'),'no-store')
+    if(extra.Origin)assert.equal(result.headers.has('Access-Control-Allow-Origin'),false)
+    else assert.equal(result.headers.get('Access-Control-Allow-Origin'),viewer)
+    if(method==='OPTIONS'){
+      assert.doesNotMatch(result.headers.get('Access-Control-Allow-Headers'),/Authorization/i)
+      return
+    }
+    const out=await result.json()
+    if(status!==200)assert.deepEqual(Object.keys(out),['error'])
+    return out
+  }
+  await preview(null,204,{},'OPTIONS')
+  await org(member,'stageStatus',{id},403,{Origin:viewer})
+  await org(member,'stageStatus',{id})
+  const outsider=await login(stranger)
+  await org(outsider,'stagePass',{id},403)
+  await org(member,'stagePass',{id},404)
+  await org(member,'save',{id,version:0,project:{format:'foldmark-layout-1',pages:[{html:page,url:site}]}})
+  const {current}=await org(member,'stagePublish',{id,version:1,expected:null})
+  const {token}=await org(member,'stagePass',{id})
+  const team={id,token,guest:false}
+  await preview(team,403,{Origin:studio})
+  await preview(team,403,{Authorization:'Bearer '+member})
+  await preview({...team,token:member},403)
+  await preview({...team,guest:true},403)
+  await org(token,'save',{id,version:1},401)
+  assert.equal((await preview(team)).project.pages[0].html,page)
+  assert.equal((await preview({...team,known:current})).project,undefined)
+  const guest={id,guest:true,token:(await org(member,'stageGuest',{id,expected:current})).token}
+  await org(guest.token,'stagePass',{id},401)
+  await org(outsider,'stageRevoke',{id,expected:current},403)
+  assert.equal((await preview(guest)).version,1)
+  await org(member,'logout')
+  await preview(team,403)
+  await preview(guest)
+  await org(await login(bob),'stageOff',{id,expected:current})
+  await preview(guest,403)
+})
