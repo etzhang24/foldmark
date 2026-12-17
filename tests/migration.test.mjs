@@ -217,3 +217,10 @@ test('Google Calendar suggestions retain only the public group identifier and ti
   for(const wrong of [valid.replace('.com/', '.com.example.com/'),valid.replace('group.calendar.',''),valid+'&src=another',valid.replace('https:','http:')])
     assert.equal(calendarSuggestion(wrong),'')
 })
+
+test('Saved page addresses strip tracking and reject credentials and private hosts', async () => {
+  const { originalAddress } = await import('../studio/import.js')
+  assert.equal(originalAddress('https://example.org/guide?ref=staff#plan'),'https://example.org/guide')
+  for (const addr of ['https://127.0.0.1','https://test.internal','https://x:y@example.org','//example.org','javascript:foo','http://example.org',undefined])
+    assert.equal(originalAddress(addr),'')
+})
