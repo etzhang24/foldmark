@@ -373,8 +373,8 @@ async function run(){
       await click('Check domain')
       await until(()=>$('dialog').textContent.includes('isn’t showing'),'old site still present')
       domainMoved=true
+      await click('Check domain')
     }
-    await click('Check domain')
     await until(()=>$('dialog').textContent.includes('Connected domain'),'domain confirmation')
     assert.equal(await livePage(domain),html)
     await closeDialog()
@@ -425,6 +425,7 @@ async function run(){
   await click('Restore version 1')
   await click('Restore live version')
   await until(()=>$('dialog').textContent.includes('Version 1 is live.'),'rollback verified')
+  assert.ok($('dialog').textContent.includes('Connected domain'),'no reconnect prompt after rollback')
   assert.equal(await livePage(),firstHtml)
   assert.equal(await livePage(domain),firstHtml)
   assert.equal(attempts,4)
