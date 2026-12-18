@@ -73,12 +73,14 @@ function details(status,row){
     expires:pairing?row.expires:undefined,
     customDomain:row?new URL(row.url).hostname:null,domainReady:false,checked:false,deployed:null}
 }
-export async function launchStatus(status,row,binding){
+// Reuse only a Worker proof fetched in this request. The domain needs a fresh
+// proof of the current release even when the Worker was already up to date.
+export async function launchStatus(status,row,binding,workerProof){
   const out=details(status,row)
   if(!row?.host||!target(row.host)||row.host!==status.host)return out
   // Only probe an already approved host and never send it the installation
   // code, signing key, site content or browser headers.
-  const [service,domain]=await Promise.all([marker(row.host,row.keyHash,binding),
+  const [service,domain]=await Promise.all([workerProof ?? marker(row.host,row.keyHash,binding),
     status.release?marker(out.customDomain,row.keyHash,binding):null])
   return {...out,...service,domainReady:!!domain&&domain.deployed===status.release?.id}
 }
@@ -98,7 +100,7 @@ export async function finish(db,email,data,status,row,publishers,binding){
   const checked=await marker(host,row.keyHash,binding)
   if(!checked)fail(409,'We couldn’t verify that site yet. Check the address, wait for Cloudflare to finish, and try again.')
   const updated=await deliveryAction(db,email,'deliveryConnect',{id,proof,host,hook:automatic,publishers})
-  return {...details(updated,{...row,host}),...checked}
+  return launchStatus(updated,{...row,host},binding,checked)
 }
 async function storedFiles(db,row,release){
   const [view]=await db.batch([db.prepare(`SELECT f.body FROM fmdelivery_connections c
@@ -130,9 +132,9 @@ export async function syncRelease(db,email,data,current,row,binding){
   const {status:next,hook}=await deliveryAction(db,email,data.action,{...data,proof:row.proof,host:row.host})
   if(hook!==automatic||next.host!==row.host)stale()
   const release=next.release.id
-  if(checked.deployed===release)return {...details(next,row),...checked,triggered:true}
+  if(checked.deployed===release)return {...await launchStatus(next,row,binding,checked),triggered:true}
   if(!files)files=await storedFiles(db,row,release)
   const triggered=await send(row,release,checked.deployed,files,binding)
-  const result=await marker(row.host,row.keyHash,binding)
-  return {...details(next,row),...result,triggered:triggered||result?.deployed===release}
+  const result=await launchStatus(next,row,binding)
+  return {...result,triggered:triggered||result.deployed===release}
 }
